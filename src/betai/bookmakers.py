@@ -1,7 +1,8 @@
 """Odds das casas de apostas.
 
 Betclic: a página de cada competição traz, embutido (estado do Angular, "ng-state"), o mercado principal de cada jogo
-(Resultado 1X2). Os restantes mercados só carregam depois de a página abrir no browser, por isso ficam de fora.
+(Resultado 1X2); a página de cada jogo traz também handicap, intervalo, golos e ambas marcam (ver markets.py). Os
+cantos e outras estatísticas só carregam depois de a página abrir no browser, por isso ficam de fora.
 
 Betano: o site recusa leituras automáticas (HTTP 403, proteção anti-robôs). Não se tenta contornar essa proteção;
 a casa fica disponível para quando houver uma forma permitida de obter as odds (ex.: uma API de odds).
@@ -19,6 +20,7 @@ from datetime import datetime
 import requests
 
 from .http import DEFAULT_TIMEOUT
+from .markets import BetclicMatchPage, MarketBook
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +65,10 @@ class Bookmaker(ABC):
             BookmakerUnavailable: se a casa recusar o pedido ou a página não tiver o formato esperado.
         """
 
+    def markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Outros mercados do jogo (handicap, intervalo, golos…); por omissão nenhum. Nunca lança exceção."""
+        return []
+
 
 class Betclic(Bookmaker):
     """Odds da Betclic Portugal, lidas do estado embutido na página da competição."""
@@ -85,6 +91,17 @@ class Betclic(Bookmaker):
             raise BookmakerUnavailable(f"Betclic recusou a competição {competition_id}: {exc}") from exc
         return self.parse(response.text)
 
+    def markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Handicap, intervalo, golos e ambas marcam, lidos da página do jogo (vazio se falhar)."""
+        try:
+            response = self.session.get(event.url, timeout=DEFAULT_TIMEOUT)
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            log.warning("Betclic: mercados de %s – %s indisponíveis: %s", event.home, event.away, exc)
+            return []
+        match_id = re.search(r"-m(\d+)$", event.url)
+        return BetclicMatchPage(event.home, event.away, match_id.group(1) if match_id else None).parse(response.text)
+
     def parse(self, html: str) -> list[OddsEvent]:
         """Jogos (não em direto) com as três odds do 1X2.
 
@@ -94,15 +111,22 @@ class Betclic(Bookmaker):
         match = self._STATE.search(html)
         if not match:
             raise BookmakerUnavailable("Betclic: a página não tem o estado embutido (o formato mudou?)")
+        links = {m.group(2): m.group(1) for m in re.finditer(r'href="(/[^"]+-m(\d+))"', html)}
         events: dict[str, OddsEvent] = {}
         for game in _find_matches(json.loads(match.group(1))):
-            event = self._event(game)
+            event = self._event(game, links)
             if event:
                 events.setdefault(event.url, event)
         return sorted(events.values(), key=lambda e: e.kickoff)
 
-    def _event(self, game: dict) -> OddsEvent | None:
-        """Converte um jogo do estado da página; None se faltar algo ou estiver em direto."""
+    def _event(self, game: dict, links: dict[str, str] | None = None) -> OddsEvent | None:
+        """Converte um jogo do estado da página; None se faltar algo ou estiver em direto.
+
+        Args:
+            game: Jogo no estado da página.
+            links: Número do jogo → caminho da sua página, tal como a competição o liga (o endereço curto abre
+                uma página com outros jogos).
+        """
         contestants = game.get("contestants") or []
         selections = (game.get("market") or {}).get("mainSelections") or []
         if game.get("isLive") or len(contestants) != 2 or len(selections) != 3:
@@ -119,8 +143,10 @@ class Betclic(Bookmaker):
         if any(o <= 1 for o in odds.values()):
             return None
         slug = re.sub(r"[^a-z0-9]+", "-", f"{home} {away}".lower()).strip("-")
-        return OddsEvent(self.name, kickoff, home, away, odds,
-                         self.MATCH_URL.format(slug=slug, match_id=game.get("matchId")))
+        path = (links or {}).get(str(game.get("matchId")))
+        url = (f"https://www.betclic.pt{path}" if path
+               else self.MATCH_URL.format(slug=slug, match_id=game.get("matchId")))
+        return OddsEvent(self.name, kickoff, home, away, odds, url)
 
 
 def _find_matches(node: object) -> list[dict]:
@@ -225,3 +251,8 @@ class FallbackBookmaker(Bookmaker):
                 log.warning("%s", exc)
                 reasons.append(str(exc))
         raise BookmakerUnavailable(" | ".join(reasons))
+
+    def markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Mercados do jogo pela fonte de onde vieram as odds do jogo."""
+        source = next((s for s in self.sources if s.name == event.bookmaker), None)
+        return source.markets(event) if source else []

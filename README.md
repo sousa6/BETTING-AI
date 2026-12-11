@@ -11,7 +11,8 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → padrões: tabela, forma (últimos 6), casa/fora, golos por jogo, +2,5 golos, ambas marcam, confrontos diretos
   → nível dos adversários dos últimos 6 jogos (forte/médio/fraco) e pontos acima/abaixo do esperado contra eles
   → formações (placar da ESPN): formação habitual das duas equipas (informação; ver «Formações táticas»)
-  → odds da Betclic dos jogos das próximas 24 h
+  → odds da Betclic dos jogos das próximas 24 h (ou de um dia, com --day): resultado (1X2) e, na página de cada
+    jogo, handicap europeu, resultado ao intervalo, golos (mais/menos) e ambas marcam
   → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
@@ -25,6 +26,23 @@ do mercado seria apostar muitas vezes contra informação que o modelo não tem.
 - a probabilidade final é a média das duas (`model_weight: 0.5`);
 - discordâncias acima de 15 pontos são ignoradas (sinal de que falta informação ao modelo);
 - o LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar** uma aposta, nunca aumentar.
+
+### Mercados
+O modelo dá a probabilidade de cada resultado exato (matriz de golos); cada mercado soma os resultados em que a
+seleção ganha. Ao intervalo usa-se a fração dos golos marcados na 1.ª parte (medida nos dados, à parte para a casa e
+para fora). Cada linha de cada mercado tira a sua própria margem; fica a seleção de maior valor do jogo, em todos os
+mercados (uma aposta por jogo). Os cantos ficam de fora: a Betclic só os mostra depois de a página abrir no browser.
+
+Verificação com os jogos desta época (`scripts/check_markets.py`): handicap e intervalo bem calibrados (1–2 pontos);
+nos golos o modelo é um pouco pior do que o mercado. A Betclic cobra margens muito maiores fora do 1X2 (≈10% no 1X2,
+14% nos golos e ambas marcam, 17% no handicap, 19% no intervalo, a 12/12/2026), por isso a maior parte das
+apostas com valor continua a vir do 1X2.
+
+### Correr à mão
+`PYTHONPATH=src .venv/bin/python -m betai.main --day tomorrow` analisa os jogos de amanhã e envia para o bot
+(`--dry-run` só mostra). Os mercados da página de cada jogo só se leem fora do GitHub (a Betclic recusa os
+servidores do GitHub; lá só há o 1X2 da The Odds API). Um jogo já sugerido não volta a entrar, e as apostas já
+sugeridas para o dia contam para o mínimo (3), o máximo (10) e a exposição do dia.
 
 ### Nível dos adversários
 A forma ("🟢🟢🟡") não diz contra quem foi. Cada equipa é classificada pela força que o modelo lhe dá (ataque ÷

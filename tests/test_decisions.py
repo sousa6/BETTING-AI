@@ -289,8 +289,11 @@ class FakeResults:
 class FakeBookmaker:
     name = "Betclic"
 
-    def __init__(self, events, fail=()):
-        self.events, self.fail = events, set(fail)
+    def __init__(self, events, fail=(), books=None):
+        self.events, self.fail, self.books = events, set(fail), books or {}
+
+    def markets(self, event):
+        return self.books.get((event.home, event.away), [])
 
     def fetch(self, competition_id):
         if competition_id in self.fail:
@@ -486,3 +489,21 @@ def test_games_already_picked_are_not_suggested_again(tmp_path):
     assert [p["event_home"] for p in store.picks] == ["FC Porto"]
     assert daily.run(NOW + timedelta(hours=8), force=True) is True  # janela sobreposta: o de hoje não volta
     assert [p["event_home"] for p in store.picks] == ["FC Porto", "SC Braga"]
+
+
+def test_games_already_picked_from_another_odds_source_are_not_suggested_again(tmp_path):
+    daily, _, _, store = analysis(tmp_path, SPREAD)
+    assert daily.run(NOW) is True
+    store.picks[0]["event_home"], store.picks[0]["match"] = "Porto", "Porto - Tondela"  # nomes de outra fonte
+    assert daily.run(NOW + timedelta(hours=1), force=True) is True
+    assert [p["home"] for p in store.picks].count(store.picks[0]["home"]) == 1
+
+
+def test_bets_already_suggested_for_the_day_count_for_the_minimum_maximum_and_exposure():
+    finder = ValueFinder(StakeSettings(min_picks=3, max_picks=4, max_daily_exposure=0.05, filler_stake=0.005))
+    value = [bet(0.06, 0.03, home="V1"), bet(0.05, 0.03, home="V2")]
+    fillers = [filler("F1", -0.01), filler("F2", -0.02)]
+    final = finder.finalize(value, fillers, already=3, already_stake=0.03)
+    assert [b.home for b in final] == ["V1"]  # mínimo já cumprido; máximo 4 - 3 = 1
+    assert round(sum(b.stake for b in final), 4) <= 0.02  # exposição: só sobram 2%
+    assert [b.home for b in finder.finalize([], fillers, already=2)] == ["F1"]  # falta 1 para o mínimo

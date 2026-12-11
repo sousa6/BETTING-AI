@@ -11,6 +11,7 @@ import json
 import logging
 
 from .llm import LLMClient, LLMError
+from .markets import MARKET_NAMES
 from .news import NewsItem
 from .value import ValueBet
 
@@ -19,7 +20,9 @@ log = logging.getLogger(__name__)
 VERDICTS = ("confirm", "caution", "avoid")
 
 ANALYSIS_SYSTEM = """You are a careful football betting analyst. Write in European Portuguese (pt-PT).
-You receive ONE candidate bet: the selection and odds, the probabilities of a goals model (results-based, it does
+You receive ONE candidate bet: the market ("Resultado" = final result 1X2, "Handicap" = European handicap,
+"Intervalo" = half-time result, "Golos" = total goals over/under, "Ambas marcam" = both teams to score), the
+selection (in plain words) and odds, the probabilities of a goals model (results-based, it does
 NOT know injuries, suspensions, rotation or motivation) and of the market, the teams' result patterns, the
 head-to-head and recent news. Decide whether the bet still makes sense:
 - "confirm": nothing in the news or patterns contradicts it;
@@ -34,7 +37,8 @@ team): wins against weak sides count less, draws/defeats against strong sides co
 (matchups between formations were tested on past games and do not predict results).
 The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",
 "probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
-the data (recent form and who it came against, home/away record, goals, head-to-head, news) and, in a few words,
+the data that matter for THAT market (e.g. goals scored/conceded and over 2.5 / btts rates for goal markets, how
+often a team wins by 2+ for a handicap, form and who it came against for results, news) and, in a few words,
 that the odds pay more than the estimated chance. If is_complement is true, say plainly that it is a complement bet,
 the best option left on a day with few value bets, without the minimum value.
 Reply with JSON:
@@ -58,7 +62,8 @@ class BetAnalyst:
         """
         payload = {
             "match": f"{bet.event.home} - {bet.event.away}", "league": bet.league,
-            "kickoff_utc": bet.event.kickoff.isoformat(), "selection": bet.selection_label, "odds": bet.odds,
+            "kickoff_utc": bet.event.kickoff.isoformat(), "market": MARKET_NAMES.get(bet.market, bet.market),
+            "selection": bet.selection_label, "odds": bet.odds,
             "model_probability_pct": round(100 * bet.model_probability, 1),
             "market_probability_pct": round(100 * bet.market_probability, 1),
             "blended_probability_pct": round(100 * bet.probability, 1), "expected_value_pct": round(100 * bet.edge, 1),

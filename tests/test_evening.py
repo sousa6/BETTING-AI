@@ -118,8 +118,8 @@ def test_evening_report_lists_each_bet_and_the_day_totals():
     picks = [pick("Arsenal", "Chelsea", "1", odds=2.0, stake=0.02),
              pick("Fulham", "Brentford", "X", odds=3.5, stake=0.005, filler=True), pick("Leeds", "Everton", "2")]
     history = PickHistory(picks)
-    history._apply(picks[0], 2, 1)
-    history._apply(picks[1], 0, 1)
+    history._apply(picks[0], (2, 1))
+    history._apply(picks[1], (0, 1))
     text = plain("\n".join(ReportBuilder(bankroll=100).build_evening(evening(picks, "Dia positivo."))))
     assert "🌙 Balanço do dia · 11/12/2026" in text
     assert "✅ Arsenal 2-1 Chelsea\n      1 · odd 2,00 · +2,0% (+2,00 €)" in text
@@ -137,7 +137,7 @@ def test_evening_report_without_bets():
 
 def test_performance_analyst_needs_settled_bets_and_survives_failures():
     settled = pick("A", "B", "1")
-    PickHistory([settled])._apply(settled, 1, 0)
+    PickHistory([settled])._apply(settled, (1, 0))
     llm = ScriptedLLM({"review": "Uma vitória num dia é uma amostra pequena."})
     assert PerformanceAnalyst(llm).review([settled], {}) == "Uma vitória num dia é uma amostra pequena."
     assert '"score": "1-0"' in llm.prompts[0][1]

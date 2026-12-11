@@ -16,6 +16,7 @@ from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from .config import League, Settings
 from .formations import EspnFormations, FormationAnalyzer
+from .markets import MarketBook
 from .model import FittedModel, PoissonModel
 from .names import TeamMatcher
 from .news import NewsSearch
@@ -174,9 +175,10 @@ class DailyAnalysis:
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
                  settled)
         reviewed, avoided = self._review(candidates, now, self.settings.max_analyses)
-        missing = max(0, self.finder.rules.min_picks - sum(b.verdict != "avoid" for b in reviewed))
+        same_day = [p for p in self.store.picks if p["date"] == report_day.isoformat()]
+        missing = max(0, self.finder.rules.min_picks - len(same_day) - sum(b.verdict != "avoid" for b in reviewed))
         extra, extra_avoided = self._review(fillers, now, missing + 2) if missing else ([], [])
-        bets = self.finder.finalize(reviewed, extra)
+        bets = self.finder.finalize(reviewed, extra, len(same_day), sum(p["stake"] for p in same_day))
         avoided += extra_avoided
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
@@ -207,15 +209,21 @@ class DailyAnalysis:
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
         analysed, unmatched = 0, []
+        # um jogo já sugerido não volta a entrar (as janelas de 24 h de relatórios seguidos sobrepõem-se); compara
+        # pelos nomes dos dados, iguais seja qual for a fonte das odds (Betclic, The Odds API…)
+        picked = {(p["league"], p["home"], p["away"], p["kickoff"][:10]) for p in self.store.picks}
         for event in events:
             home, away = names.get(event.home), names.get(event.away)
             if not home or not away:
                 unmatched.append(f"{event.home} – {event.away}")
                 continue
+            if (league.code, home, away, event.kickoff.date().isoformat()) in picked:
+                continue
             analysed += 1
             prediction = fitted.predict(home, away)
+            books = self._books(event)
             for pool, relaxed in ((best, False), (fillers, True)):
-                bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed)
+                bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed, books)
                 if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
                     bet.context = self._context(patterns, schedule, tactics, home, away)
                     pool[(home, away)] = bet
@@ -224,19 +232,17 @@ class DailyAnalysis:
         extra = [b for key, b in fillers.items() if key not in best]
         return LeagueScan(list(best.values()), extra, analysed, results, warnings)
 
-    def _events(self, league: League, window: tuple[datetime, datetime]) -> tuple[list[OddsEvent], list[str]]:
-        """Jogos com odds dentro da janela, de todas as casas, sem os que já têm aposta sugerida.
+    def _books(self, event: OddsEvent) -> list[MarketBook]:
+        """Outros mercados do jogo (handicap, intervalo, golos, ambas marcam), da casa de onde vieram as odds."""
+        return [book for bookmaker in self.bookmakers for book in bookmaker.markets(event)]
 
-        As janelas de relatórios seguidos podem sobrepor-se (24 h a partir da hora de cada um): um jogo já
-        sugerido não volta a entrar.
-        """
+    def _events(self, league: League, window: tuple[datetime, datetime]) -> tuple[list[OddsEvent], list[str]]:
+        """Jogos com odds dentro da janela, de todas as casas."""
         start, end = window
-        picked = {(p.get("event_home"), p.get("event_away"), p.get("kickoff")) for p in self.store.picks}
         events, warnings = [], []
         for bookmaker in self.bookmakers:
             try:
-                events += [e for e in bookmaker.fetch(league.betclic_id) if start <= e.kickoff <= end
-                           and (e.home, e.away, e.kickoff.isoformat()) not in picked]
+                events += [e for e in bookmaker.fetch(league.betclic_id) if start <= e.kickoff <= end]
             except BookmakerUnavailable as exc:
                 log.warning("%s", exc)
                 warnings.append(f"{league.name}: odds indisponíveis ({bookmaker.name})")

@@ -30,6 +30,7 @@ class FinalScore:
         home_goals: Golos da casa.
         away_goals: Golos de fora.
         completed: True se o jogo terminou.
+        event_id: Identificador do jogo na ESPN (para pedir o resultado ao intervalo).
     """
 
     kickoff: datetime
@@ -38,6 +39,7 @@ class FinalScore:
     home_goals: int
     away_goals: int
     completed: bool
+    event_id: str = ""
 
 
 class EspnScores:
@@ -77,11 +79,27 @@ class EspnScores:
                     kickoff=kickoff, home=sides["home"]["team"]["displayName"],
                     away=sides["away"]["team"]["displayName"], home_goals=int(sides["home"]["score"]),
                     away_goals=int(sides["away"]["score"]),
-                    completed=bool(competition["status"]["type"].get("completed")),
+                    completed=bool(competition["status"]["type"].get("completed")), event_id=str(event.get("id", "")),
                 ))
             except (KeyError, IndexError, TypeError, ValueError):
                 continue
         return scores
+
+    SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/summary"
+
+    def half_time(self, league: str, score: FinalScore) -> tuple[int, int] | None:
+        """Resultado ao intervalo (golos da 1.ª parte de cada equipa, no resumo do jogo); None se faltar."""
+        if not score.event_id:
+            return None
+        try:
+            response = self.session.get(self.SUMMARY.format(league=league), params={"event": score.event_id},
+                                        timeout=DEFAULT_TIMEOUT)
+            response.raise_for_status()
+            sides = {c["homeAway"]: c for c in response.json()["header"]["competitions"][0]["competitors"]}
+            return tuple(int(sides[s]["linescores"][0]["displayValue"]) for s in ("home", "away"))
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
+            log.warning("Intervalo %s indisponível: %s", score.event_id, exc)
+            return None
 
     def find(self, league: str, kickoff: datetime, homes: list[str], aways: list[str]) -> FinalScore | None:
         """Jogo terminado que corresponde à aposta: hora de início até 3 h de diferença e nomes semelhantes.

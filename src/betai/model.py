@@ -18,6 +18,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
+from . import markets
 from .results import MatchResult
 
 
@@ -33,6 +34,8 @@ class Probabilities:
         btts: Ambas marcam.
         expected_home: Golos esperados da casa.
         expected_away: Golos esperados de fora.
+        full_time: Matriz de resultados finais {(golos casa, golos fora): probabilidade}.
+        half_time: Matriz de resultados ao intervalo.
     """
 
     home: float
@@ -42,18 +45,32 @@ class Probabilities:
     btts: float
     expected_home: float
     expected_away: float
+    full_time: dict[tuple[int, int], float] | None = None
+    half_time: dict[tuple[int, int], float] | None = None
 
     def outcome(self, selection: str) -> float:
         """Probabilidade de "1", "X" ou "2"."""
         return {"1": self.home, "X": self.draw, "2": self.away}[selection]
+
+    def probability(self, market: str, key: str) -> float | None:
+        """Probabilidade de uma seleção de qualquer mercado (None se faltar a matriz necessária)."""
+        if market == "1x2":
+            return self.outcome(key)
+        matrix = self.half_time if market == "ht" else self.full_time
+        return None if matrix is None else markets.probability(market, key, matrix)
 
 
 class FittedModel:
     """Forças estimadas de uma liga, prontas a prever jogos."""
 
     def __init__(self, attack: dict[str, float], defence: dict[str, float], base: float, home_advantage: float,
-                 rho: float, max_goals: int = 10) -> None:
-        """Guarda os parâmetros estimados (ver PoissonModel.fit)."""
+                 rho: float, max_goals: int = 10, half_time_share: tuple[float, float] = (0.45, 0.45)) -> None:
+        """Guarda os parâmetros estimados (ver PoissonModel.fit).
+
+        Args:
+            half_time_share: Fração dos golos da casa e de fora marcados na 1.ª parte (golos esperados ao intervalo).
+        """
+        self.half_time_share = half_time_share
         self.attack = attack
         self.defence = defence
         self.base = base
@@ -83,19 +100,24 @@ class FittedModel:
             KeyError: se alguma equipa não for conhecida.
         """
         lam, mu = self.expected_goals(home, away)
-        home_p = [_poisson(lam, k) for k in range(self.max_goals + 1)]
-        away_p = [_poisson(mu, k) for k in range(self.max_goals + 1)]
-        cells: dict[tuple[int, int], float] = {}
-        for i, ph in enumerate(home_p):
-            for j, pa in enumerate(away_p):
-                cells[(i, j)] = ph * pa * _tau(i, j, lam, mu, self.rho)
-        total = sum(cells.values())
-        p = {k: v / total for k, v in cells.items()}
+        p = score_matrix(lam, mu, self.rho, self.max_goals)
+        home_share, away_share = self.half_time_share
         return Probabilities(
             home=sum(v for (i, j), v in p.items() if i > j), draw=sum(v for (i, j), v in p.items() if i == j),
             away=sum(v for (i, j), v in p.items() if i < j), over25=sum(v for (i, j), v in p.items() if i + j > 2),
             btts=sum(v for (i, j), v in p.items() if i > 0 and j > 0), expected_home=lam, expected_away=mu,
+            # intervalo sem a correção de Dixon-Coles: com ela dava empates a mais (scripts/check_markets.py)
+            full_time=p, half_time=score_matrix(lam * home_share, mu * away_share, 0.0, self.max_goals),
         )
+
+
+def score_matrix(lam: float, mu: float, rho: float, max_goals: int) -> dict[tuple[int, int], float]:
+    """Probabilidade de cada resultado (Poisson independente + correção de Dixon-Coles), normalizada."""
+    home_p = [_poisson(lam, k) for k in range(max_goals + 1)]
+    away_p = [_poisson(mu, k) for k in range(max_goals + 1)]
+    cells = {(i, j): ph * pa * _tau(i, j, lam, mu, rho) for i, ph in enumerate(home_p) for j, pa in enumerate(away_p)}
+    total = sum(cells.values())
+    return {k: v / total for k, v in cells.items()}
 
 
 def _poisson(lam: float, k: int) -> float:
@@ -182,4 +204,12 @@ class PoissonModel:
             home_goals = sum(w * hg for _, _, hg, _, w in rows)
             home_exp = sum(w * base * attack[h] * defence[a] for h, a, _, _, w in rows)
             home_adv = home_goals / home_exp if home_exp else home_adv
-        return FittedModel(attack, defence, base, home_adv, self.rho)
+        return FittedModel(attack, defence, base, home_adv, self.rho, half_time_share=self._half_time_share(games))
+
+    @staticmethod
+    def _half_time_share(games: list[MatchResult]) -> tuple[float, float]:
+        """Fração dos golos da casa e de fora marcados na 1.ª parte (0,45 sem dados ao intervalo)."""
+        with_ht = [g for g in games if g.home_ht is not None and g.away_ht is not None]
+        home, away = sum(g.home_goals for g in with_ht), sum(g.away_goals for g in with_ht)
+        return (sum(g.home_ht for g in with_ht) / home if home else 0.45,
+                sum(g.away_ht for g in with_ht) / away if away else 0.45)

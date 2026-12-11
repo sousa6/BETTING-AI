@@ -28,6 +28,8 @@ class MatchResult:
         away_goals: Golos da equipa de fora.
         home_xg: Golos esperados da casa, se o ficheiro os tiver.
         away_xg: Golos esperados de fora.
+        home_ht: Golos da casa ao intervalo, se o ficheiro os tiver.
+        away_ht: Golos de fora ao intervalo.
     """
 
     league: str
@@ -38,6 +40,8 @@ class MatchResult:
     away_goals: int
     home_xg: float | None = None
     away_xg: float | None = None
+    home_ht: int | None = None
+    away_ht: int | None = None
 
     @property
     def outcome(self) -> str:
@@ -89,8 +93,11 @@ def parse_results(text: str, league: str) -> list[MatchResult]:
         home_goals, away_goals = _float(row.get("FTHG")), _float(row.get("FTAG"))
         if not day or not row.get("HomeTeam") or home_goals is None or away_goals is None:
             continue
+        home_ht, away_ht = _float(row.get("HTHG")), _float(row.get("HTAG"))
         results.append(MatchResult(league, day, row["HomeTeam"].strip(), row["AwayTeam"].strip(), int(home_goals),
-                                   int(away_goals), _float(row.get("HxG")), _float(row.get("AxG"))))
+                                   int(away_goals), _float(row.get("HxG")), _float(row.get("AxG")),
+                                   None if home_ht is None else int(home_ht),
+                                   None if away_ht is None else int(away_ht)))
     return sorted(results, key=lambda r: r.day)
 
 

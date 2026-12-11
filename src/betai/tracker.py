@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import markets
 from .results import MatchResult
 from .scores import EspnScores
 from .value import ValueBet
@@ -72,20 +73,25 @@ class PickHistory:
             self.picks.append({
                 "date": day.isoformat(), "league": bet.league_code, "home": bet.home, "away": bet.away,
                 "match": f"{bet.event.home} - {bet.event.away}", "event_home": bet.event.home,
-                "event_away": bet.event.away, "league_name": bet.league, "selection": bet.selection,
+                "event_away": bet.event.away, "league_name": bet.league, "market": bet.market,
+                "selection": bet.selection,
                 "selection_label": bet.selection_label, "odds": bet.odds, "stake": bet.stake,
                 "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
             })
 
     @staticmethod
-    def _apply(pick: dict, home_goals: int, away_goals: int) -> None:
-        """Liquida uma aposta com o resultado final."""
-        outcome = "1" if home_goals > away_goals else "X" if home_goals == away_goals else "2"
-        won = outcome == pick["selection"]
+    def _apply(pick: dict, full_time: tuple[int, int], half_time: tuple[int, int] | None = None) -> bool:
+        """Liquida uma aposta com o resultado (e o do intervalo, se houver). False se faltar o do intervalo."""
+        won = markets.settle(pick.get("market", "1x2"), pick["selection"], full_time, half_time)
+        if won is None:
+            return False
         pick["status"] = "won" if won else "lost"
         pick["profit"] = round(pick["stake"] * (pick["odds"] - 1) if won else -pick["stake"], 4)
-        pick["score"] = f"{home_goals}-{away_goals}"
+        pick["score"] = f"{full_time[0]}-{full_time[1]}"
+        if half_time is not None:
+            pick["half_time"] = f"{half_time[0]}-{half_time[1]}"
+        return True
 
     def settle_live(self, scores: EspnScores, espn_leagues: dict[str, str], now: datetime) -> int:
         """Liquida as apostas pendentes dos últimos dias com o placar do próprio dia (ESPN).
@@ -108,9 +114,10 @@ class PickHistory:
             home_name, _, away_name = pick["match"].partition(" - ")
             score = scores.find(league, kickoff, [pick.get("event_home", home_name), pick["home"]],
                                 [pick.get("event_away", away_name), pick["away"]])
-            if score:
-                self._apply(pick, score.home_goals, score.away_goals)
-                settled += 1
+            if not score:
+                continue
+            half = scores.half_time(league, score) if pick.get("market") == "ht" else None
+            settled += self._apply(pick, (score.home_goals, score.away_goals), half)
         return settled
 
     def played_on(self, day: date, timezone: str) -> list[dict]:
@@ -130,8 +137,8 @@ class PickHistory:
             kickoff = datetime.fromisoformat(pick["kickoff"]).date()
             if not result or abs((result.day - kickoff).days) > 1:
                 continue
-            self._apply(pick, result.home_goals, result.away_goals)
-            settled += 1
+            half = None if result.home_ht is None else (result.home_ht, result.away_ht)
+            settled += self._apply(pick, (result.home_goals, result.away_goals), half)
         return settled
 
     def performance(self, today: date, days: int | None = None) -> Performance:

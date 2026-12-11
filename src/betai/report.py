@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from html import escape
+from html import escape, unescape
 from zoneinfo import ZoneInfo
 
 from .tracker import Performance
@@ -99,7 +99,7 @@ def form_dots(form: str) -> str:
 
 def plain(text: str) -> str:
     """Texto sem as etiquetas HTML (para a consola)."""
-    return re.sub(r"</?(b|i)>", "", text).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    return unescape(re.sub(r"</?(b|i)>", "", text))
 
 
 class ReportBuilder:
@@ -143,7 +143,13 @@ class ReportBuilder:
         """Explicação escrita pelo código, quando o LLM não deu nenhuma (nunca há aposta sem porquê)."""
         parts = []
         home, away = bet.context.get("home_team"), bet.context.get("away_team")
-        if bet.selection in ("1", "2") and home and away:
+        if bet.market != "1x2" and bet.prediction:
+            xg_home, xg_away = bet.prediction.expected_home, bet.prediction.expected_away
+            goals = f"{xg_home:.1f} – {xg_away:.1f}".replace(".", ",")
+            parts.append(f"O modelo espera {goals} golos ({bet.event.home} – {bet.event.away}).")
+        elif bet.market != "1x2":
+            pass
+        elif bet.selection in ("1", "2") and home and away:
             team, name = (home, bet.event.home) if bet.selection == "1" else (away, bet.event.away)
             wins, games = team["form_last_6"].count("V"), len(team["form_last_6"])
             goals = str(team["goals_for_per_game"]).replace(".", ",")
@@ -255,6 +261,8 @@ class ReportBuilder:
                 else f"{escape(home)} – {escape(away)}")
         outcome = self.signed(pick["profit"]) if pick["status"] != "pending" else "por terminar"
         tag = " 🔸" if pick.get("filler") else ""
+        if pick.get("half_time") and pick.get("market") == "ht":
+            game += f" (intervalo {pick['half_time']})"
         label = escape(pick.get("selection_label", pick["selection"]))
         return f"{icon} <b>{game}</b>\n      {label} · odd {_odds(pick['odds'])} · {outcome}{tag}"
 

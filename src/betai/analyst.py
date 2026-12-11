@@ -27,9 +27,12 @@ head-to-head and recent news. Decide whether the bet still makes sense:
 - "avoid": the news clearly weakens the selection (key absences on the selected side, key returns on the other,
   a much weaker line-up expected) or the patterns strongly contradict it.
 Use ONLY the information given. Never invent players, injuries, numbers or results.
+Weigh recent form by the level of the opponents ("forte"/"médio"/"fraco", from the strength the model gives each
+team): wins against weak sides count less, draws/defeats against strong sides count less against a team.
+"points_vs_expected" says whether a team got more (+) or fewer (-) points than expected against those opponents.
 The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",
 "probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
-the data (recent form, home/away record, goals scored/conceded, head-to-head, relevant news) and, in a few words,
+the data (recent form and who it came against, home/away record, goals, head-to-head, news) and, in a few words,
 that the odds pay more than the estimated chance. If is_complement is true, say plainly that it is a complement bet,
 the best option left on a day with few value bets, without the minimum value.
 Reply with JSON:

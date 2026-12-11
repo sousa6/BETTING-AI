@@ -177,7 +177,23 @@ class ReportBuilder:
         if home and away:
             lines.append(f"📊 Forma: {escape(bet.event.home)} {form_dots(home['form_last_6'])} · "
                          f"{escape(bet.event.away)} {form_dots(away['form_last_6'])}")
+            levels = [self.opponents(name, team) for name, team in ((bet.event.home, home), (bet.event.away, away))]
+            if any(levels):
+                lines.append("🆚 Contra quem (últimos 6):\n" + "\n".join(f"      {t}" for t in levels if t))
         return "\n".join(lines)
+
+    @staticmethod
+    def opponents(name: str, team: dict) -> str:
+        """ "Hamburger SV: 3 fortes · 2 médios · 1 fraco → +2,3 pts acima do esperado" (vazio sem dados)."""
+        counts = team.get("opponent_levels")
+        if not counts:
+            return ""
+        plural = {"forte": "fortes", "médio": "médios", "fraco": "fracos"}
+        parts = " · ".join(f"{n} {level if n == 1 else plural[level]}" for level, n in counts.items())
+        balance = team.get("points_vs_expected", 0.0)
+        side = "acima" if balance >= 0 else "abaixo"
+        value = f"{'+' if balance >= 0 else '−'}{abs(balance):.1f}".replace(".", ",")
+        return f"{escape(name)}: {parts} → {value} pts {side} do esperado"
 
     def build(self, report: DayReport) -> list[str]:
         """Mensagens do relatório da manhã (divididas para caberem no limite do Telegram)."""

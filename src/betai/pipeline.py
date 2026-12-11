@@ -23,6 +23,7 @@ from .patterns import PatternAnalyzer
 from .report import DayReport, EveningReport, ReportBuilder
 from .results import FootballDataSource, MatchResult, season_code
 from .scores import EspnScores
+from .strength import ScheduleAnalyzer
 from .tracker import PickHistory, StateStore, summarise
 from .value import ValueBet, ValueFinder
 
@@ -162,7 +163,8 @@ class DailyAnalysis:
         except ValueError:  # ex.: início de época sem jogos anteriores a hoje
             return LeagueScan([], [], 0, results, [f"{league.name}: sem jogos para estimar o modelo"])
         current = season_code(today)
-        patterns = PatternAnalyzer([r for r in results if season_code(r.day) == current], results)
+        season = [r for r in results if season_code(r.day) == current]
+        patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
         events, warnings = self._events(league, now)
         names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
         best: dict[tuple[str, str], ValueBet] = {}
@@ -178,7 +180,7 @@ class DailyAnalysis:
             for pool, relaxed in ((best, False), (fillers, True)):
                 bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed)
                 if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
-                    bet.context = self._context(patterns, home, away)
+                    bet.context = self._context(patterns, schedule, home, away)
                     pool[(home, away)] = bet
         if unmatched:
             warnings.append(f"{league.name}: sem dados para {', '.join(unmatched)}")
@@ -198,13 +200,15 @@ class DailyAnalysis:
         return events, warnings
 
     @staticmethod
-    def _context(patterns: PatternAnalyzer, home: str, away: str) -> dict:
-        """Padrões das duas equipas e confrontos diretos (para a análise e o relatório)."""
+    def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, home: str, away: str) -> dict:
+        """Padrões das duas equipas, nível dos adversários recentes e confrontos diretos (análise e relatório)."""
         context: dict = {"head_to_head": patterns.head_to_head(home, away)}
-        if (home_pattern := patterns.team(home, "home")) is not None:
-            context["home_team"] = home_pattern.as_dict("home")
-        if (away_pattern := patterns.team(away, "away")) is not None:
-            context["away_team"] = away_pattern.as_dict("away")
+        for key, team, venue in (("home_team", home, "home"), ("away_team", away, "away")):
+            if (pattern := patterns.team(team, venue)) is None:
+                continue
+            context[key] = pattern.as_dict(venue) | {"level": schedule.level(team)}
+            if (summary := schedule.summary(team)) is not None:
+                context[key] |= summary.as_dict(venue)
         return context
 
     def _review(self, candidates: list[ValueBet], now: datetime, limit: int) -> tuple[list[ValueBet], list[str]]:

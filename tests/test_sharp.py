@@ -287,6 +287,14 @@ def test_reference_is_not_asked_for_leagues_without_games_and_low_credits_are_fl
     assert empty.reference.calls == []  # sem jogos, não gasta créditos
 
 
+def test_recorded_picks_keep_the_time_they_were_issued(tmp_path):
+    books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
+    line = SharpLine(NOW + timedelta(hours=10), "Porto", "Tondela", {"1": 0.5, "X": 0.27, "2": 0.23})
+    daily, _, _ = multi_analysis(tmp_path, books, {"soccer_portugal_primeira_liga": [line]})
+    daily.run(NOW)
+    assert daily.history.picks and all(p["issued_at"] == NOW.isoformat() for p in daily.history.picks)
+
+
 def test_without_the_automatic_morning_report_only_the_evening_runs(tmp_path):
     books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
     daily, notifier, store = multi_analysis(tmp_path, books, {})
@@ -342,6 +350,10 @@ def test_bet_block_shows_where_and_the_fair_price_or_that_it_is_missing():
     bet.reference_probability, bet.alternatives = bet.probability, {"Betano": 2.0}
     text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
     assert "Na Betclic (na Betano 2,00)" in text and "Pinnacle sem margem" in text
+    assert f"aposta só a {1.02 / bet.probability:.2f}".replace(".", ",") + " ou mais" in text
+    bet.filler = True  # complemento: já está abaixo do valor mínimo, não há odd mínima
+    assert "aposta só a" not in plain(ReportBuilder().bet_block(0, bet, NOW.date()))
+    bet.filler = False
     bet.reference_probability, bet.alternatives = None, {}
     text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
     assert "Sem odds da Pinnacle" in text and "Na Betclic" in text

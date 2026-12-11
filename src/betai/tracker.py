@@ -79,8 +79,14 @@ class PickHistory:
         """Usa a lista de apostas do estado (é alterada)."""
         self.picks = picks
 
-    def record(self, bets: list[ValueBet], day: date) -> None:
-        """Regista as apostas do relatório do dia."""
+    def record(self, bets: list[ValueBet], day: date, issued_at: datetime | None = None) -> None:
+        """Regista as apostas do relatório do dia.
+
+        Args:
+            bets: Apostas do relatório.
+            day: Dia dos jogos.
+            issued_at: Momento em que o relatório saiu (para medir o CLV pelas horas que faltavam para o jogo).
+        """
         for bet in bets:
             self.picks.append({
                 "date": day.isoformat(), "league": bet.league_code, "home": bet.home, "away": bet.away,
@@ -91,6 +97,7 @@ class PickHistory:
                 "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
                 "high": bet.high, "bookmaker": bet.event.bookmaker,
+                "issued_at": issued_at.isoformat() if issued_at else None,
                 "reference_probability": None if bet.reference_probability is None
                 else round(bet.reference_probability, 4),
             })

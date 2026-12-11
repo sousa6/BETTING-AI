@@ -70,7 +70,7 @@ class DailyAnalysis:
         self.notifier = notifier
         self.store = store
         self.history = PickHistory(store.picks)
-        self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur)
+        self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur, settings.stake.min_edge)
 
     def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None,
             day: date | None = None, morning: bool = True) -> bool:
@@ -205,7 +205,7 @@ class DailyAnalysis:
                            already=sum(not p.get("high") for p in same_day))
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
-            self.history.record(bets + high_list, report_day)
+            self.history.record(bets + high_list, report_day, now)
             self.store.meta["last_report"] = report_day.isoformat()
         if persist:
             self.store.save()

@@ -111,15 +111,31 @@ def plain(text: str) -> str:
 class ReportBuilder:
     """Monta as mensagens do relatório da manhã e do balanço da noite."""
 
-    def __init__(self, timezone: str = "Europe/Lisbon", bankroll: float | None = None) -> None:
+    def __init__(self, timezone: str = "Europe/Lisbon", bankroll: float | None = None,
+                 min_edge: float = 0.02) -> None:
         """Cria o construtor.
 
         Args:
             timezone: Fuso horário das horas dos jogos.
             bankroll: Banca em euros (None = só percentagens).
+            min_edge: Valor esperado mínimo de uma aposta de valor (para a odd mínima a que ainda vale a pena).
         """
         self.tz = ZoneInfo(timezone)
         self.bankroll = bankroll
+        self.min_edge = min_edge
+
+    def fair_line(self, bet: ValueBet) -> str:
+        """Linha da odd justa da Pinnacle e, nas apostas de valor, da odd mínima a que ainda vale a pena.
+
+        As casas portuguesas corrigem as odds na direção da Pinnacle até ao jogo: quem aposta logo guarda o valor; se
+        a odd já tiver descido abaixo da mínima, o valor acabou e a aposta deixa de valer a pena.
+        """
+        if bet.reference_probability is None:
+            return "⚖️ <i>Sem odds da Pinnacle: hipótese estimada pelo nosso modelo</i>"
+        line = f"⚖️ Odd justa {_odds(1 / bet.probability)} (Pinnacle sem margem)"
+        if not bet.filler and not bet.high:
+            line += f" · aposta só a <b>{_odds((1 + self.min_edge) / bet.probability)}</b> ou mais"
+        return line
 
     # ------------------------------------------------------------ partes comuns
 
@@ -196,9 +212,7 @@ class ReportBuilder:
             lines.append(f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
                          + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""))
         lines.append(f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}")
-        lines.append(f"⚖️ Odd justa {_odds(1 / bet.probability)} (Pinnacle sem margem)"
-                     if bet.reference_probability is not None
-                     else "⚖️ <i>Sem odds da Pinnacle: hipótese estimada pelo nosso modelo</i>")
+        lines.append(self.fair_line(bet))
         if bet.filler:
             lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>")
         elif bet.verdict == "caution":

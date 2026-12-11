@@ -50,6 +50,22 @@ publicar a Pinnacle a meio de 2025/26; usa-se a Betfair Exchange, tão certeira 
 de milhares de apostas para deixar de ser sorte; um CLV médio positivo vê-se em dezenas. Aparece no acumulado do
 relatório ("CLV +1,2%").
 
+### Odd mínima: apostar logo
+As casas portuguesas corrigem as odds na direção da Pinnacle até ao jogo (a Pinnacle quase não se mexe na direção
+delas): das apostas com valor na véspera, só 15–35% ainda o têm ao apito, e cerca de 90% do valor apanhado na véspera
+fica como CLV (football-data, 2019/20–2025/26). Por isso o relatório sai na véspera, convém apostar logo, e cada aposta
+de valor diz a odd mínima a que ainda vale a pena (`(1 + min_edge) / probabilidade`): abaixo dela, o valor acabou.
+Uma segunda corrida perto do jogo não compensa os créditos (encontra tão poucas apostas como a da véspera). Cada
+aposta guarda a hora em que saiu, para medir o CLV pelas horas que faltavam.
+
+### Boosts (odds aumentadas)
+Com margens de 8–11%, quase nenhuma odd normal da Betclic ou da Betano paga mais do que a Pinnacle; um boost pode
+pagar (ex.: 1,62 → 2,10). Em cada relatório lê-se a página inicial das duas casas (2 pedidos): os boosts do
+resultado final de jogos que ainda não começaram entram como uma cópia do jogo com a odd aumentada e o valor é medido
+contra a Pinnacle, como o resto (sem a Pinnacle, um boost não entra). No relatório aparecem como "🚀 Boost da Betclic
+(odd normal 1,70) · aposta máxima 10,00 €". Ficam de fora os boosts de outros mercados, as combinadas, os boosts
+pessoais (precisam de sessão iniciada) e as Mega Odds da Betano (ofertas para contas novas).
+
 ### Lista "alta probabilidade"
 À parte das apostas com valor, o relatório traz até 5 apostas com hipótese ≥ 60% e odd ≥ 1,45 (de jogos sem aposta
 com valor, a de maior valor esperado de cada jogo), com o "Porquê" e o valor esperado à vista, **sem stake**: a

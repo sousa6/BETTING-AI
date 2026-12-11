@@ -98,6 +98,7 @@ class PickHistory:
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
                 "high": bet.high, "bookmaker": bet.event.bookmaker,
                 "issued_at": issued_at.isoformat() if issued_at else None,
+                "boosted_from": bet.event.boosted.get(bet.selection) if bet.market == "1x2" else None,
                 "reference_probability": None if bet.reference_probability is None
                 else round(bet.reference_probability, 4),
             })

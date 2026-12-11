@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
+from .boosts import BoostSource, apply_boosts
 from .config import League, Settings
 from .formations import EspnFormations, FormationAnalyzer
 from .markets import MarketBook
@@ -53,9 +54,14 @@ class DailyAnalysis:
                  matcher: TeamMatcher, model: PoissonModel, finder: ValueFinder, news: NewsSearch,
                  analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
                  performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None,
-                 reference: PinnacleOdds | None = None) -> None:
-        """Liga as peças (ver main.py); `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo)."""
+                 reference: PinnacleOdds | None = None, boosts: list[BoostSource] | None = None) -> None:
+        """Liga as peças (ver main.py).
+
+        `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo); `boosts` são as fontes de odds
+        aumentadas das casas (ver boosts.py).
+        """
         self.reference = reference
+        self.boosts = boosts or []
         self.formations = formations
         self.scores = scores
         self.performance = performance
@@ -260,6 +266,8 @@ class DailyAnalysis:
                 line = self._match_line(lines, names, home, away, event.kickoff)
                 references[key] = implied.probabilities(line, (prediction.expected_home, prediction.expected_away)) \
                     if line else None
+            if event.boosted and references[key] is None:
+                continue  # um boost só conta com o preço justo da Pinnacle
             reference, books = references[key], self._books(event)
             context = self._context(patterns, schedule, tactics, home, away)
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
@@ -310,7 +318,8 @@ class DailyAnalysis:
         """Odd da mesma seleção do resultado final nas outras casas (para o relatório comparar)."""
         if bet.market != "1x2":
             return {}
-        return {e.bookmaker: e.odds[bet.selection] for e in events if e.bookmaker != bet.event.bookmaker}
+        return {e.bookmaker: e.odds[bet.selection] for e in events
+                if e.bookmaker != bet.event.bookmaker and not e.boosted}
 
     def _reference_lines(self, league: League, window: tuple[datetime, datetime],
                          warnings: list[str]) -> list[SharpLine]:
@@ -333,7 +342,12 @@ class DailyAnalysis:
         return min(found, key=lambda line: abs((line.kickoff - kickoff).total_seconds()), default=None)
 
     def _books(self, event: OddsEvent) -> list[MarketBook]:
-        """Outros mercados do jogo (handicap, intervalo, golos, ambas marcam), da casa de onde vieram as odds."""
+        """Outros mercados do jogo (handicap, intervalo, golos, ambas marcam), da casa de onde vieram as odds.
+
+        As cópias com boost só têm o resultado final (os outros mercados já entram com o jogo original).
+        """
+        if event.boosted:
+            return []
         return [book for bookmaker in self.bookmakers for book in bookmaker.markets(event)]
 
     def _events(self, league: League, window: tuple[datetime, datetime]) -> tuple[list[OddsEvent], list[str]]:
@@ -346,7 +360,7 @@ class DailyAnalysis:
             except BookmakerUnavailable as exc:
                 log.warning("%s", exc)
                 warnings.append(f"{league.name}: odds indisponíveis ({bookmaker.name})")
-        return events, warnings
+        return events + apply_boosts(events, [boost for source in self.boosts for boost in source.fetch()]), warnings
 
     @staticmethod
     def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, tactics: FormationAnalyzer | None,

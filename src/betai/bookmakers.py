@@ -17,7 +17,7 @@ import json
 import logging
 import re
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import requests
@@ -41,6 +41,8 @@ class OddsEvent:
         away: Equipa de fora.
         odds: Odds por seleção ("1", "X", "2").
         url: Página do jogo.
+        boosted: Nas cópias com odd aumentada (ver boosts.py): odd normal da seleção aumentada ({"1": 1,62}).
+        max_stake: Aposta máxima do boost, em euros (None = sem limite indicado).
     """
 
     bookmaker: str
@@ -49,6 +51,8 @@ class OddsEvent:
     away: str
     odds: dict[str, float]
     url: str
+    boosted: dict[str, float] = field(default_factory=dict)
+    max_stake: float | None = None
 
 
 class BookmakerUnavailable(RuntimeError):

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betano, Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
+from .boosts import BetanoBoosts, BetclicBoosts
 from .config import load_settings
 from .formations import EspnFormations, FormationStore
 from .http import make_session
@@ -72,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     bookmakers: list[Bookmaker] = [FallbackBookmaker(sources)]
     if betano := {lg.betclic_id: lg.betano_path for lg in settings.leagues if lg.betano_path}:
         bookmakers.append(Betano(session, betano))
+    boosts = [BetclicBoosts(session)] + ([BetanoBoosts(session)] if betano else [])
     m = settings.model
     analysis = DailyAnalysis(
         settings=settings,
@@ -79,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         bookmakers=bookmakers,
         reference=PinnacleOdds(session, settings.odds_api_key, settings.odds_cache_path)
         if settings.odds_api_key else None,
+        boosts=boosts,
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
         finder=ValueFinder(settings.stake),

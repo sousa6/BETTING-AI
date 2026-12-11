@@ -165,7 +165,10 @@ class ReportBuilder:
 
     @staticmethod
     def where(bet: ValueBet) -> str:
-        """Onde apostar e quanto pagam as outras casas pela mesma seleção."""
+        """Onde apostar e quanto pagam as outras casas pela mesma seleção (ou, num boost, a odd normal)."""
+        if bet.market == "1x2" and (normal := bet.event.boosted.get(bet.selection)):
+            limit = f" · aposta máxima {_eur(bet.event.max_stake)}" if bet.event.max_stake else ""
+            return f"🚀 <b>Boost da {escape(bet.event.bookmaker)}</b> (odd normal {_odds(normal)}){limit}"
         line = f"🏦 Na <b>{escape(bet.event.bookmaker)}</b>"
         others = [f"{escape(name)} {_odds(odds)}" for name, odds in sorted(bet.alternatives.items())]
         return line + (f" (na {' · '.join(others)})" if others else "")

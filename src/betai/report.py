@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 from .tracker import Performance
 from .value import ValueBet
 
+RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
+
 KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
 VERDICT_LABELS = {"confirm": "✅ confirmada pela análise", "caution": "⚠️ cautela: stake reduzida a metade"}
 TELEGRAM_LIMIT = 4096
@@ -52,6 +54,31 @@ def _eur(value: float) -> str:
 def _odds(value: float) -> str:
     """Odd com vírgula ("2,50")."""
     return f"{value:.2f}".replace(".", ",")
+
+
+@dataclass
+class EveningReport:
+    """Performance das apostas sugeridas num dia.
+
+    Attributes:
+        day: Dia.
+        picks: Apostas do relatório da manhã, já liquidadas quando há resultado.
+        day_totals: Totais do dia.
+        value_totals: Totais só das apostas com valor.
+        filler_totals: Totais só das de complemento.
+        recent: Últimos 30 dias.
+        overall: Desde o início.
+        review: Comentário do LLM.
+    """
+
+    day: date
+    picks: list[dict]
+    day_totals: Performance
+    value_totals: Performance
+    filler_totals: Performance
+    recent: Performance | None = None
+    overall: Performance | None = None
+    review: str = ""
 
 
 class ReportBuilder:
@@ -139,6 +166,41 @@ class ReportBuilder:
             footer.append("ℹ️ " + "\n• ".join(["Avisos:", *report.skipped]))
         footer.append("Valores estimados, não garantias. Aposta só o que podes perder.")
         blocks.append("\n\n".join(footer))
+        return self._split(blocks)
+
+    def _signed(self, value: float) -> str:
+        """Resultado em % da banca com sinal e, se houver banca, em euros ("+1,2% (+1,20 €)")."""
+        sign = "+" if value >= 0 else ""
+        euros = f" ({sign}{_eur(value * self.bankroll)})" if self.bankroll else ""
+        return f"{sign}{_pct(value)}{euros}"
+
+    def build_evening(self, report: EveningReport) -> list[str]:
+        """Mensagens da análise de performance do fim do dia."""
+        head = [f"🌙 Betting-AI · performance de {report.day:%d/%m/%Y}"]
+        if not report.picks:
+            head.append("Hoje não houve apostas sugeridas.")
+            return self._split(["\n".join(head)])
+        lines = []
+        for pick in report.picks:
+            icon = RESULT_ICONS.get(pick["status"], "⏳")
+            score = f" · {pick['score']}" if pick.get("score") else " · por terminar ou sem resultado ainda"
+            result = f" · {self._signed(pick['profit'])}" if pick["status"] != "pending" else ""
+            tag = " 🔸" if pick.get("filler") else ""
+            lines.append(f"{icon} {pick['match']}{score}\n    {pick.get('selection_label', pick['selection'])} @ "
+                         f"{_odds(pick['odds'])} · stake {_pct(pick['stake'])}{result}{tag}")
+        day = report.day_totals
+        summary = [f"📊 Dia: {day.won}/{day.settled} ganhas · resultado {self._signed(day.profit)}"
+                   + (f" · ROI {_pct(day.roi)}" if day.roi is not None else "")]
+        if report.value_totals.settled and report.filler_totals.settled:
+            summary.append(f"   Com valor: {self._signed(report.value_totals.profit)} · "
+                           f"de complemento 🔸: {self._signed(report.filler_totals.profit)}")
+        if day.pending:
+            summary.append(f"⏳ {day.pending} por liquidar: entram no balanço quando houver resultado")
+        summary += [t for t in (self.performance_text("📒 Últimos 30 dias", report.recent),
+                                self.performance_text("📒 Desde o início", report.overall)) if t]
+        blocks = ["\n".join(head), "\n".join(lines), "\n".join(summary)]
+        if report.review:
+            blocks.append(f"🧠 {report.review}")
         return self._split(blocks)
 
     @staticmethod

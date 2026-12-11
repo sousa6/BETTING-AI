@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .results import MatchResult
+from .scores import EspnScores
 from .value import ValueBet
 
 
@@ -69,10 +70,51 @@ class PickHistory:
         for bet in bets:
             self.picks.append({
                 "date": day.isoformat(), "league": bet.league_code, "home": bet.home, "away": bet.away,
-                "match": f"{bet.event.home} - {bet.event.away}", "selection": bet.selection, "odds": bet.odds,
-                "stake": bet.stake, "probability": round(bet.probability, 4), "kickoff": bet.event.kickoff.isoformat(),
-                "status": "pending", "profit": 0.0,
+                "match": f"{bet.event.home} - {bet.event.away}", "event_home": bet.event.home,
+                "event_away": bet.event.away, "league_name": bet.league, "selection": bet.selection,
+                "selection_label": bet.selection_label, "odds": bet.odds, "stake": bet.stake,
+                "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
+                "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
             })
+
+    @staticmethod
+    def _apply(pick: dict, home_goals: int, away_goals: int) -> None:
+        """Liquida uma aposta com o resultado final."""
+        outcome = "1" if home_goals > away_goals else "X" if home_goals == away_goals else "2"
+        won = outcome == pick["selection"]
+        pick["status"] = "won" if won else "lost"
+        pick["profit"] = round(pick["stake"] * (pick["odds"] - 1) if won else -pick["stake"], 4)
+        pick["score"] = f"{home_goals}-{away_goals}"
+
+    def settle_live(self, scores: EspnScores, espn_leagues: dict[str, str], now: datetime) -> int:
+        """Liquida as apostas pendentes dos últimos dias com o placar do próprio dia (ESPN).
+
+        Args:
+            scores: Fonte do placar.
+            espn_leagues: Código da liga nos dados ("E0") → liga na ESPN ("eng.1").
+            now: Momento atual (só se procuram jogos que já começaram há pelo menos 1h45).
+
+        Returns:
+            Quantas apostas foram liquidadas.
+        """
+        settled = 0
+        for pick in self.picks:
+            kickoff = datetime.fromisoformat(pick["kickoff"])
+            league = espn_leagues.get(pick["league"])
+            if pick["status"] != "pending" or not league or now - kickoff < timedelta(minutes=105) \
+                    or now - kickoff > timedelta(days=4):
+                continue
+            home_name, _, away_name = pick["match"].partition(" - ")
+            score = scores.find(league, kickoff, [pick.get("event_home", home_name), pick["home"]],
+                                [pick.get("event_away", away_name), pick["away"]])
+            if score:
+                self._apply(pick, score.home_goals, score.away_goals)
+                settled += 1
+        return settled
+
+    def of_day(self, day: date) -> list[dict]:
+        """Apostas sugeridas no relatório desse dia."""
+        return [p for p in self.picks if p["date"] == day.isoformat()]
 
     def settle(self, results: list[MatchResult]) -> int:
         """Liquida as apostas pendentes cujo resultado já está nos dados. Devolve quantas foram liquidadas."""
@@ -85,18 +127,19 @@ class PickHistory:
             kickoff = datetime.fromisoformat(pick["kickoff"]).date()
             if not result or abs((result.day - kickoff).days) > 1:
                 continue
-            won = result.outcome == pick["selection"]
-            pick["status"] = "won" if won else "lost"
-            pick["profit"] = round(pick["stake"] * (pick["odds"] - 1) if won else -pick["stake"], 4)
-            pick["score"] = f"{result.home_goals}-{result.away_goals}"
+            self._apply(pick, result.home_goals, result.away_goals)
             settled += 1
         return settled
 
     def performance(self, today: date, days: int | None = None) -> Performance:
         """Resumo das apostas dos últimos `days` dias (None = todas)."""
         start = today - timedelta(days=days) if days else date.min
-        picks = [p for p in self.picks if date.fromisoformat(p["date"]) >= start]
-        done = [p for p in picks if p["status"] in ("won", "lost")]
-        return Performance(settled=len(done), won=sum(p["status"] == "won" for p in done),
-                           staked=sum(p["stake"] for p in done), profit=sum(p["profit"] for p in done),
-                           pending=sum(p["status"] == "pending" for p in picks))
+        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start])
+
+
+def summarise(picks: list[dict]) -> Performance:
+    """Resumo de uma lista de apostas (ganhas, apostado, resultado e pendentes)."""
+    done = [p for p in picks if p["status"] in ("won", "lost")]
+    return Performance(settled=len(done), won=sum(p["status"] == "won" for p in done),
+                       staked=sum(p["stake"] for p in done), profit=sum(p["profit"] for p in done),
+                       pending=sum(p["status"] == "pending" for p in picks))

@@ -70,3 +70,36 @@ class BetAnalyst:
         bet.risks = [str(r).strip() for r in answer.get("risks") or [] if str(r).strip()][:3]
         bet.news = [str(n).strip() for n in answer.get("news_points") or [] if str(n).strip()][:3]
         return bet
+
+
+PERFORMANCE_SYSTEM = """You review a day of football bets suggested by a betting model. Write in European Portuguese.
+You receive each bet (match, selection, odds, estimated probability, expected value, stake as % of bankroll, whether
+it was a value bet or a "complement" bet without the minimum value, the news-analysis verdict, the final score and
+the result) and the day's and last 30 days' totals.
+Write a short, honest review: what went right or wrong, whether the losses were bad luck (e.g. a 60% favourite
+losing) or bad picks, and whether complement bets helped or hurt. One day is a tiny sample: never conclude that the
+model works or fails from it, and never promise future results. Use ONLY the data given; never invent events.
+Reply with JSON: {"review": "3-4 sentences in pt-PT"}"""
+
+
+class PerformanceAnalyst:
+    """Comentário curto do LLM sobre o resultado das apostas do dia."""
+
+    def __init__(self, llm: LLMClient) -> None:
+        """Cria o analista com o cliente LLM."""
+        self.llm = llm
+
+    def review(self, picks: list[dict], totals: dict) -> str:
+        """Comentário do dia em pt-PT; vazio se não houver apostas liquidadas ou se o LLM falhar."""
+        settled = [p for p in picks if p["status"] in ("won", "lost")]
+        if not settled:
+            return ""
+        payload = {"bets": [{k: p.get(k) for k in ("match", "selection_label", "odds", "probability", "edge", "stake",
+                                                   "filler", "verdict", "score", "status", "profit")}
+                            for p in picks], "totals": totals}
+        try:
+            answer = self.llm.json(PERFORMANCE_SYSTEM, json.dumps(payload, ensure_ascii=False))
+        except LLMError as exc:
+            log.warning("Comentário da performance indisponível: %s", exc)
+            return ""
+        return str(answer.get("review") or "").strip()

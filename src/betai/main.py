@@ -8,7 +8,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .analyst import BetAnalyst
+from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .config import load_settings
 from .http import make_session
@@ -19,6 +19,7 @@ from .news import NewsSearch
 from .notifier import ConsoleNotifier, Notifier, TelegramNotifier
 from .pipeline import DailyAnalysis
 from .results import FootballDataSource
+from .scores import EspnScores
 from .tracker import StateStore
 from .value import ValueFinder
 
@@ -30,7 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     """Lê os argumentos, monta as peças e corre a análise do dia."""
     parser = argparse.ArgumentParser(description="Análise diária de apostas desportivas")
     parser.add_argument("--dry-run", action="store_true", help="mostra o relatório na consola e não grava nada")
-    parser.add_argument("--force", action="store_true", help="envia mesmo que o relatório de hoje já exista")
+    parser.add_argument("--force", action="store_true", help="envia mesmo que já tenha enviado hoje ou antes da hora")
+    parser.add_argument("--evening", action="store_true", help="envia já a performance do dia")
+    parser.add_argument("--morning", action="store_true", help="envia já o relatório da manhã")
     parser.add_argument("--test-telegram", action="store_true", help="envia uma mensagem de teste e termina")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -72,8 +75,12 @@ def main(argv: list[str] | None = None) -> int:
         analyst=BetAnalyst(llm),
         notifier=notifier,
         store=store,
+        scores=EspnScores(session),
+        performance=PerformanceAnalyst(llm),
     )
-    analysis.run(datetime.now(UTC), force=args.force or args.dry_run, persist=not args.dry_run)
+    mode = "evening" if args.evening else "morning" if args.morning else None
+    analysis.run(datetime.now(UTC), force=args.force or args.dry_run or mode is not None, persist=not args.dry_run,
+                 mode=mode)
     return 0
 
 

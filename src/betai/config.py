@@ -19,6 +19,7 @@ class League:
         betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32).
         news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
         odds_api_sport: Chave da liga na The Odds API ("soccer_epl"), usada quando a Betclic recusa a leitura.
+        espn_league: Liga no placar da ESPN ("eng.1"), para os resultados do próprio dia.
     """
 
     name: str
@@ -26,6 +27,7 @@ class League:
     betclic_id: int
     news_market: str = "en-GB"
     odds_api_sport: str | None = None
+    espn_league: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,7 @@ class Settings:
     stake: StakeSettings
     horizon_hours: int = 24
     report_hour: int = 9
+    evening_report_time: str = "23:30"
     timezone: str = "Europe/Lisbon"
     bankroll_eur: float | None = None
     max_analyses: int = 8
@@ -119,7 +122,7 @@ def load_settings(root: Path) -> Settings:
     load_dotenv(root / ".env")
     raw = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8")) or {}
     leagues = tuple(League(str(x["name"]), str(x["code"]), int(x["betclic_id"]), str(x.get("news_market", "en-GB")),
-                           x.get("odds_api_sport")) for x in raw.get("leagues") or [])
+                           x.get("odds_api_sport"), x.get("espn_league")) for x in raw.get("leagues") or [])
     bankroll = raw.get("bankroll_eur")
     return Settings(
         leagues=leagues,
@@ -127,6 +130,7 @@ def load_settings(root: Path) -> Settings:
         stake=_section(StakeSettings, raw.get("stake")),  # type: ignore[arg-type]
         horizon_hours=int(raw.get("horizon_hours", 24)),
         report_hour=int(raw.get("report_hour", 9)),
+        evening_report_time=str(raw.get("evening_report_time", "23:30")),
         timezone=str(raw.get("timezone", "Europe/Lisbon")),
         bankroll_eur=float(bankroll) if bankroll else None,
         max_analyses=int(raw.get("max_analyses", 8)),

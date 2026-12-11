@@ -29,9 +29,15 @@ Kelly completa: `f = (p × odd − 1) / (odd − 1)`. Usa-se 1/4 (as probabilida
 arrisca demais quando estão erradas), com mínimo 0,5%, máximo 3% por aposta e 10% no total do dia (as stakes são
 reduzidas na mesma proporção). Com `bankroll_eur` no `config.yaml`, o relatório mostra também os euros.
 
+### Performance do fim do dia
+A partir das 23:30 de Lisboa (`evening_report_time`), a primeira execução liquida as apostas do dia com o placar
+público da ESPN (resultado minutos depois do fim, sem chave) e envia a performance: cada aposta (✅/❌/⏳, resultado,
+lucro em % e €), o total do dia (separando as de valor das de complemento 🔸), os últimos 30 dias, o total e um
+comentário curto do LLM. Jogos ainda sem resultado ficam ⏳ e são liquidados na execução seguinte.
+
 ### Histórico
-Cada aposta sugerida fica em `state/state.json` e é liquidada quando o resultado aparece nos dados (o football-data
-atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o total: ganhas, resultado e ROI.
+Cada aposta sugerida fica em `state/state.json` e é liquidada pelo placar da ESPN ou, em último caso, quando o
+resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o total: ganhas, resultado e ROI.
 **É este número que diz se o modelo funciona**: dá-lhe algumas centenas de apostas antes de confiar nele.
 
 ## Fontes e limites
@@ -67,16 +73,18 @@ atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o to
 3. *Settings → Actions → General → Workflow permissions*: **Read and write** (o workflow grava o estado).
 
 ### 3. Acordar o GitHub (cron-job.org)
-O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (09:15, 11:15 e 14:15 UTC).
-O relatório sai **uma vez por dia**, na primeira execução a partir das 09:00 de Lisboa (`report_hour`); as
-execuções seguintes do mesmo dia terminam logo. Basta um cron diário, mas um cron mais frequente também serve.
+O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (09:15, 11:15 e 14:15 UTC
+para a manhã; 22:40 e 23:40 UTC para a noite). O relatório da manhã sai uma vez por dia, na primeira execução a
+partir das 09:00 de Lisboa (`report_hour`), e a performance da noite na primeira a partir das 23:30
+(`evening_report_time`); as outras execuções terminam logo. Precisas de **duas** execuções por dia (09:05 e 23:35),
+ou de um cron de hora a hora.
 
 1. **Token do GitHub** (só para este repositório): *Settings (do perfil) → Developer settings →
    Personal access tokens → Fine-grained tokens → Generate new token* → *Only select repositories* → este
    repositório → *Permissions → Actions*: **Read and write**.
 2. Em [cron-job.org](https://cron-job.org), *Create cronjob*:
    - **URL**: `https://api.github.com/repos/<utilizador>/<repositório>/actions/workflows/daily.yml/dispatches`
-   - **Execution schedule**: todos os dias às **09:05** (fuso Europe/Lisbon)
+   - **Execution schedule**: todos os dias às **09:05** e às **23:35** (fuso Europe/Lisbon), ou de hora a hora
    - *Advanced* → **Request method** `POST`; **Headers** `Authorization: Bearer <token>`,
      `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`; **Request body** `{"ref":"main"}`
 3. *Test run*: resposta **204** e uma corrida nova em *Actions*. 401/403 = token; 404 = URL ou repositório.
@@ -91,7 +99,8 @@ cp .env.example .env   # preenche (o bot novo do Telegram e a chave do LLM)
 cd src
 ../.venv/bin/python -m betai.main --test-telegram   # mensagem de teste
 ../.venv/bin/python -m betai.main --dry-run         # relatório na consola; não envia nem grava
-../.venv/bin/python -m betai.main --force           # envia já, mesmo antes das 09:00 ou se já enviou hoje
+../.venv/bin/python -m betai.main --morning         # envia já o relatório da manhã
+../.venv/bin/python -m betai.main --evening         # envia já a performance do dia
 cd .. && .venv/bin/pytest && .venv/bin/ruff check src tests
 ```
 Ajusta `bankroll_eur`, as ligas e as regras de stake no `config.yaml`.

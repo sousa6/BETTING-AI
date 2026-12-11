@@ -1,13 +1,18 @@
-"""Análise diária: resultados → modelo e padrões → odds → valor → notícias e análise → stakes → relatório."""
+"""Execução diária do Betting-AI.
+
+Manhã (a partir de report_hour): resultados → modelo e padrões → odds → valor → notícias e análise → stakes →
+relatório. Noite (a partir de evening_report_time): liquida as apostas do dia pelo placar e envia a performance.
+Cada um sai uma vez por dia; o cron externo pode acordar o bot com a frequência que quiser.
+"""
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from .analyst import BetAnalyst
+from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from .config import League, Settings
 from .model import PoissonModel
@@ -15,9 +20,10 @@ from .names import TeamMatcher
 from .news import NewsSearch
 from .notifier import Notifier
 from .patterns import PatternAnalyzer
-from .report import DayReport, ReportBuilder
+from .report import DayReport, EveningReport, ReportBuilder
 from .results import FootballDataSource, MatchResult, season_code
-from .tracker import PickHistory, StateStore
+from .scores import EspnScores
+from .tracker import PickHistory, StateStore, summarise
 from .value import ValueBet, ValueFinder
 
 log = logging.getLogger(__name__)
@@ -39,8 +45,11 @@ class DailyAnalysis:
 
     def __init__(self, settings: Settings, results: FootballDataSource, bookmakers: list[Bookmaker],
                  matcher: TeamMatcher, model: PoissonModel, finder: ValueFinder, news: NewsSearch,
-                 analyst: BetAnalyst, notifier: Notifier, store: StateStore) -> None:
+                 analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
+                 performance: PerformanceAnalyst | None = None) -> None:
         """Liga as peças (ver main.py)."""
+        self.scores = scores
+        self.performance = performance
         self.settings = settings
         self.results = results
         self.bookmakers = bookmakers
@@ -54,18 +63,52 @@ class DailyAnalysis:
         self.history = PickHistory(store.picks)
         self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur)
 
-    def run(self, now: datetime, force: bool = False, persist: bool = True) -> bool:
-        """Corre a análise do dia.
+    def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None) -> bool:
+        """Corre o que for devido agora: o relatório da manhã, a performance da noite ou nada.
 
         Args:
             now: Momento atual (UTC, com fuso).
-            force: Envia mesmo que o relatório de hoje já tenha sido enviado ou que ainda não seja a hora.
+            force: Corre mesmo que já tenha corrido hoje ou ainda não seja a hora.
             persist: Grava o estado e regista as apostas (False no --dry-run).
+            mode: "morning" ou "evening" para escolher; None = conforme a hora.
 
         Returns:
-            True se o relatório foi enviado.
+            True se foi enviada alguma mensagem.
         """
         local = now.astimezone(ZoneInfo(self.settings.timezone))
+        today = local.date()
+        hour, minute = (int(x) for x in self.settings.evening_report_time.split(":"))
+        evening = (local.hour, local.minute) >= (hour, minute)
+        if mode == "evening" or (mode is None and evening):
+            return self._evening(now, today, force, persist)
+        return self._morning(now, local, force, persist)
+
+    def _evening(self, now: datetime, today: date, force: bool, persist: bool) -> bool:
+        """Liquida as apostas do dia pelo placar e envia a performance (só se houve relatório de manhã)."""
+        if not force and (self.store.meta.get("last_evening") == today.isoformat()
+                          or self.store.meta.get("last_report") != today.isoformat()):
+            log.info("Performance de %s: já enviada ou sem relatório da manhã", today)
+            return False
+        if self.scores:
+            espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
+            log.info("%d apostas liquidadas pelo placar", self.history.settle_live(self.scores, espn, now))
+        picks = self.history.of_day(today)
+        report = EveningReport(
+            today, picks, summarise(picks), summarise([p for p in picks if not p.get("filler")]),
+            summarise([p for p in picks if p.get("filler")]), recent=self.history.performance(today, 30),
+            overall=self.history.performance(today))
+        if self.performance:
+            report.review = self.performance.review(picks, {"day": asdict(report.day_totals),
+                                                            "last_30_days": asdict(report.recent)})
+        sent = self.notifier.send(self.builder.build_evening(report))
+        if sent and persist:
+            self.store.meta["last_evening"] = today.isoformat()
+        if persist:
+            self.store.save()
+        return sent
+
+    def _morning(self, now: datetime, local: datetime, force: bool, persist: bool) -> bool:
+        """Relatório da manhã (uma vez por dia, a partir de report_hour)."""
         today = local.date()
         if self.store.meta.get("last_report") == today.isoformat() and not force:
             log.info("O relatório de %s já foi enviado", today)
@@ -74,6 +117,9 @@ class DailyAnalysis:
             log.info("Ainda não são %02d:00 em %s: a análise do dia fica para depois", self.settings.report_hour,
                      self.settings.timezone)
             return False
+        if self.scores:  # apostas de dias anteriores que ficaram por liquidar à noite
+            espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
+            self.history.settle_live(self.scores, espn, now)
         candidates, fillers, analysed, warnings, all_results = [], [], 0, [], []
         for league in self.settings.leagues:
             scan = self._scan(league, now, today)

@@ -140,9 +140,19 @@ class ReportBuilder:
         """Linha do acumulado (vazia se ainda não houver apostas liquidadas)."""
         if not perf or not perf.settled:
             return ""
-        return f"📒 {label}: {perf.won} de {perf.settled} ganhas · {self.signed(perf.profit)}"
+        line = f"📒 {label}: {perf.won} de {perf.settled} ganhas · {self.signed(perf.profit)}"
+        if perf.clv is not None:
+            line += f" · CLV {'+' if perf.clv >= 0 else ''}{_pct(perf.clv)}"
+        return line
 
     # ------------------------------------------------------------ manhã
+
+    @staticmethod
+    def where(bet: ValueBet) -> str:
+        """Onde apostar e quanto pagam as outras casas pela mesma seleção."""
+        line = f"🏦 Na <b>{escape(bet.event.bookmaker)}</b>"
+        others = [f"{escape(name)} {_odds(odds)}" for name, odds in sorted(bet.alternatives.items())]
+        return line + (f" (na {' · '.join(others)})" if others else "")
 
     @staticmethod
     def explain(bet: ValueBet) -> str:
@@ -163,7 +173,9 @@ class ReportBuilder:
         elif bet.selection == "X" and home and away and "position" in home and "position" in away:
             gap = abs(home["position"] - away["position"])
             parts.append(f"Equipas equilibradas: estão separadas por {gap} lugar{'es' if gap != 1 else ''} na tabela.")
-        parts.append(f"Estimamos {_pct(bet.probability, 0)} de hipóteses e a odd paga como se fossem "
+        source = ("A Pinnacle, a casa de referência, dá" if bet.reference_probability is not None
+                  else "Estimamos")
+        parts.append(f"{source} {_pct(bet.probability, 0)} de hipóteses e a odd paga como se fossem "
                      f"{_pct(1 / bet.odds, 0)}.")
         if bet.filler:
             parts.append("É uma aposta de complemento: a melhor opção que sobrou num dia com poucas apostas de valor.")
@@ -178,11 +190,15 @@ class ReportBuilder:
             f"🏆 {escape(bet.league)} · {self.when(bet, day)}",
             "",
             f"🎯 <b>{escape(bet.selection_label)} · odd {_odds(bet.odds)}</b>",
+            self.where(bet),
         ]
         if not bet.high:
             lines.append(f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
                          + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""))
         lines.append(f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}")
+        lines.append(f"⚖️ Odd justa {_odds(1 / bet.probability)} (Pinnacle sem margem)"
+                     if bet.reference_probability is not None
+                     else "⚖️ <i>Sem odds da Pinnacle: hipótese estimada pelo nosso modelo</i>")
         if bet.filler:
             lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>")
         elif bet.verdict == "caution":

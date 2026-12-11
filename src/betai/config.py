@@ -20,6 +20,7 @@ class League:
         news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
         odds_api_sport: Chave da liga na The Odds API ("soccer_epl"), usada quando a Betclic recusa a leitura.
         espn_league: Liga no placar da ESPN ("eng.1"), para os resultados do próprio dia.
+        betano_path: Caminho da liga na Betano, depois de /sport/futebol/ ("portugal/primeira-liga/17083").
     """
 
     name: str
@@ -28,6 +29,7 @@ class League:
     news_market: str = "en-GB"
     odds_api_sport: str | None = None
     espn_league: str | None = None
+    betano_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,7 +128,8 @@ def load_settings(root: Path) -> Settings:
     load_dotenv(root / ".env")
     raw = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8")) or {}
     leagues = tuple(League(str(x["name"]), str(x["code"]), int(x["betclic_id"]), str(x.get("news_market", "en-GB")),
-                           x.get("odds_api_sport"), x.get("espn_league")) for x in raw.get("leagues") or [])
+                           x.get("odds_api_sport"), x.get("espn_league"), x.get("betano_path"))
+                    for x in raw.get("leagues") or [])
     bankroll = raw.get("bankroll_eur")
     return Settings(
         leagues=leagues,

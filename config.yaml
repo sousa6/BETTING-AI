@@ -15,21 +15,22 @@ horizon_hours: 24
 
 # Ligas: code = divisão no football-data.co.uk; betclic_id = número no fim do URL da competição na Betclic
 # (ex.: betclic.pt/futebol-s1/portugal-primeira-liga-c32 → 32); news_market = edição do Bing News para as notícias;
-# odds_api_sport = liga na The Odds API, usada quando a Betclic recusa a leitura direta (nos servidores do GitHub);
-# espn_league = liga no placar da ESPN, para liquidar as apostas no próprio dia.
+# odds_api_sport = liga na The Odds API: odds da Pinnacle (o preço justo de referência) e, quando a Betclic recusa a
+# leitura direta (nos servidores do GitHub), as da Betclic FR; espn_league = liga no placar da ESPN, para liquidar
+# as apostas no próprio dia; betano_path = caminho da liga na Betano (betano.pt/sport/futebol/<caminho>/).
 leagues:
   - {name: Liga Portugal, code: P1, betclic_id: 32, news_market: pt-PT,
-     odds_api_sport: soccer_portugal_primeira_liga, espn_league: por.1}
+     odds_api_sport: soccer_portugal_primeira_liga, espn_league: por.1, betano_path: portugal/primeira-liga/17083}
   - {name: Premier League, code: E0, betclic_id: 3, news_market: en-GB,
-     odds_api_sport: soccer_epl, espn_league: eng.1}
+     odds_api_sport: soccer_epl, espn_league: eng.1, betano_path: inglaterra/premier-league/1}
   - {name: La Liga, code: SP1, betclic_id: 7, news_market: es-ES,
-     odds_api_sport: soccer_spain_la_liga, espn_league: esp.1}
+     odds_api_sport: soccer_spain_la_liga, espn_league: esp.1, betano_path: espanha/laliga/5}
   - {name: Serie A, code: I1, betclic_id: 6, news_market: it-IT,
-     odds_api_sport: soccer_italy_serie_a, espn_league: ita.1}
+     odds_api_sport: soccer_italy_serie_a, espn_league: ita.1, betano_path: italia/serie-a/1635}
   - {name: Bundesliga, code: D1, betclic_id: 5, news_market: de-DE,
-     odds_api_sport: soccer_germany_bundesliga, espn_league: ger.1}
+     odds_api_sport: soccer_germany_bundesliga, espn_league: ger.1, betano_path: alemanha/bundesliga/216}
   - {name: Ligue 1, code: F1, betclic_id: 4, news_market: fr-FR,
-     odds_api_sport: soccer_france_ligue_one, espn_league: fra.1}
+     odds_api_sport: soccer_france_ligue_one, espn_league: fra.1, betano_path: franca/ligue-1/215}
 
 # Modelo de golos (Poisson + Dixon-Coles), estimado com a época atual e as anteriores.
 model:

@@ -13,19 +13,40 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → formações (placar da ESPN): formação habitual das duas equipas (informação; ver «Formações táticas»)
   → odds da Betclic dos jogos das próximas 24 h (ou de um dia, com --day): resultado (1X2) e, na página de cada
     jogo, handicap europeu, resultado ao intervalo, golos (mais/menos) e ambas marcam
-  → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
+  → odds 1X2 da Betano (para escolher a casa que paga mais)
+  → preço justo: odds da Pinnacle sem margem (resultado e linha de golos, pela The Odds API)
+  → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)
   → relatório no Telegram (uma vez por dia) + registo das apostas para medir o resultado
 ```
 
-### Porque a probabilidade mistura modelo e mercado
-O modelo só vê resultados; o mercado já reflete lesões, onzes e notícias. Apostar sempre que o modelo discorda
-do mercado seria apostar muitas vezes contra informação que o modelo não tem. Por isso:
-- a probabilidade final é a média das duas (`model_weight: 0.5`);
-- discordâncias acima de 15 pontos são ignoradas (sinal de que falta informação ao modelo);
-- o LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar** uma aposta, nunca aumentar.
+### De onde vem a probabilidade: a Pinnacle
+A Pinnacle não limita apostadores profissionais, por isso as suas odds são as mais afinadas do mercado. O backtest
+(`scripts/backtest_sharp.py`: 14 601 jogos das 6 ligas, de 2019/20 a 2025/26, com as odds do football-data)
+mostra que:
+- a probabilidade da Pinnacle sem margem bate certo com a realidade (favoritos: 66,9% de acertos, 66,0% esperados);
+- o nosso modelo de golos não sabe mais do que o mercado (nos golos, log loss 0,6735 contra 0,6645 do mercado,
+  `scripts/check_markets.py`);
+- apostar só numa casa (ou na melhor de 3) quando a odd bate a Pinnacle quase nunca acontece e não dá lucro;
+  com a melhor odd entre ~40 casas dá: 67% de acertos e +2,75% por aposta nos favoritos (odd 1,25–1,85).
+
+Por isso o valor de uma aposta mede-se contra a Pinnacle: `odd × probabilidade da Pinnacle − 1`. Para o handicap, o
+intervalo e ambas marcam, ajustam-se os golos esperados até reproduzirem os preços da Pinnacle e lê-se a
+probabilidade na matriz de resultados (`src/betai/sharp.py`). Sem odds da Pinnacle para um jogo, volta-se à mistura
+antiga (50% modelo + 50% odds da casa sem margem, ignorando discordâncias acima de 15 pontos) e o relatório avisa.
+O LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar** uma aposta, nunca aumentar.
+
+Medido a 11/12/2026 em 100 jogos: a margem da Betclic no 1X2 é de 10,6%, a da Betano 7,8% e a da Pinnacle 4,2%; a
+Betano paga mais em 3 de cada 4 seleções. Mesmo assim, só ~2% das seleções batiam a Pinnacle: dias sem apostas com
+valor são normais.
+
+### CLV: saber cedo se estamos a ganhar à casa
+Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
+da Pinnacle (resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O lucro precisa
+de milhares de apostas para deixar de ser sorte; um CLV médio positivo vê-se em dezenas. Aparece no acumulado do
+relatório ("CLV +1,2%").
 
 ### Lista "alta probabilidade"
 À parte das apostas com valor, o relatório traz até 5 apostas com hipótese ≥ 60% e odd ≥ 1,45 (de jogos sem aposta
@@ -88,13 +109,15 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 - **Betclic**: odds 1X2 lidas da página de cada competição. Os outros mercados (golos, ambas marcam) só carregam no
   browser, por isso ainda não entram. **Nos servidores do GitHub a Betclic recusa a leitura (403)**: aí as odds vêm
   da [The Odds API](https://the-odds-api.com) (`ODDS_API_KEY`), que tem a **Betclic França** (`betclic_fr`) —
-  odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês; 6 ligas por dia
-  gastam ~186.
+  odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês.
+- **Pinnacle** (preço justo): pela The Odds API, 2 créditos por liga em cada relatório (resultado e golos), ou seja
+  12 por relatório com 6 ligas.
 - **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
   sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
   pequena (`filler_stake`). Contam no histórico como as outras.
-- **Betano**: o site recusa leituras automáticas (HTTP 403, proteção anti-robôs) e isso não é contornado. Fica de
-  fora até haver uma forma permitida (ex.: uma API de odds paga).
+- **Betano**: odds 1X2 lidas da página de cada liga (`betano_path` no `config.yaml`; as páginas de desporto estão
+  abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
+  contornar a recusa. Os outros mercados da Betano ainda não entram.
 - Ligas: Liga Portugal, Premier League, La Liga, Serie A, Bundesliga e Ligue 1 (`leagues` no `config.yaml`).
   Para outra liga é preciso o código do football-data e o número da competição na Betclic.
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",

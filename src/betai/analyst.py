@@ -22,9 +22,10 @@ VERDICTS = ("confirm", "caution", "avoid")
 ANALYSIS_SYSTEM = """You are a careful football betting analyst. Write in European Portuguese (pt-PT).
 You receive ONE candidate bet: the market ("Resultado" = final result 1X2, "Handicap" = European handicap,
 "Intervalo" = half-time result, "Golos" = total goals over/under, "Ambas marcam" = both teams to score), the
-selection (in plain words) and odds, the probabilities of a goals model (results-based, it does
-NOT know injuries, suspensions, rotation or motivation) and of the market, the teams' result patterns, the
-head-to-head and recent news. Decide whether the bet still makes sense:
+selection (in plain words) and odds, the chance of the selection ("probability_pct": from Pinnacle, the sharpest
+bookmaker, without its margin, when "probability_source" is "pinnacle"; otherwise a mix of our goals model and the
+bookmaker), the goals model's own probability (results-based, it does NOT know injuries, suspensions, rotation or
+motivation), the teams' result patterns, the head-to-head and recent news. Decide whether the bet still makes sense:
 - "confirm": nothing in the news or patterns contradicts it;
 - "caution": a relevant doubt (a key player doubtful, rotation likely, poor recent form the model may underrate);
 - "avoid": the news clearly weakens the selection (key absences on the selected side, key returns on the other,
@@ -69,7 +70,9 @@ class BetAnalyst:
             "selection": bet.selection_label, "odds": bet.odds,
             "model_probability_pct": round(100 * bet.model_probability, 1),
             "market_probability_pct": round(100 * bet.market_probability, 1),
-            "blended_probability_pct": round(100 * bet.probability, 1), "expected_value_pct": round(100 * bet.edge, 1),
+            "probability_pct": round(100 * bet.probability, 1), "expected_value_pct": round(100 * bet.edge, 1),
+            "probability_source": "pinnacle" if bet.reference_probability is not None else "model_and_bookmaker",
+            "bookmaker": bet.event.bookmaker,
             "is_complement": bet.filler, "is_high_probability_list": bet.high,
             "model_expected_goals": [round(bet.prediction.expected_home, 2), round(bet.prediction.expected_away, 2)]
             if bet.prediction else None,

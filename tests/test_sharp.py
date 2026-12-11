@@ -1,0 +1,268 @@
+"""Testes do preço justo (Pinnacle), da Betano, da escolha da melhor casa e do CLV."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from test_decisions import NOW, FakeNews, FakeResults, Recorder, ScriptedLLM, event, probs, reviewed_bet, season
+
+from betai.analyst import BetAnalyst
+from betai.bookmakers import Betano, BookmakerUnavailable, OddsEvent
+from betai.config import League, ModelSettings, Settings, StakeSettings
+from betai.fair import devig_power
+from betai.model import PoissonModel
+from betai.names import TeamMatcher
+from betai.pipeline import DailyAnalysis
+from betai.report import ReportBuilder, plain
+from betai.results import MatchResult, parse_results
+from betai.sharp import ImpliedGoals, PinnacleOdds, SharpLine
+from betai.tracker import PickHistory, StateStore, summarise
+from betai.value import ValueFinder
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+# ---------- preço justo ----------
+
+def test_devig_power_sums_to_one_and_takes_more_margin_from_longshots():
+    odds = {"1": 1.30, "X": 5.50, "2": 10.0}
+    fair = devig_power(odds)
+    assert sum(fair.values()) == pytest.approx(1.0)
+    proportional = {k: (1 / o) / sum(1 / v for v in odds.values()) for k, o in odds.items()}
+    assert fair["1"] > proportional["1"] and fair["2"] < proportional["2"]
+
+
+def odds_api_event(home="Sporting Lisbon", away="FC Porto", h2h=(2.10, 3.40, 3.60), totals=((2.5, 1.95, 1.92),)):
+    """Um jogo no formato da The Odds API, só com a Pinnacle."""
+    markets = [{"key": "h2h", "outcomes": [{"name": home, "price": h2h[0]}, {"name": "Draw", "price": h2h[1]},
+                                           {"name": away, "price": h2h[2]}]}]
+    if totals:
+        markets.append({"key": "totals", "outcomes": [o for point, over, under in totals for o in (
+            {"name": "Over", "price": over, "point": point}, {"name": "Under", "price": under, "point": point})]})
+    return {"home_team": home, "away_team": away, "commence_time": (NOW + timedelta(hours=10)).isoformat(),
+            "bookmakers": [{"key": "pinnacle", "markets": markets}]}
+
+
+def test_pinnacle_parse_devigs_result_and_totals_and_skips_incomplete_games():
+    broken = odds_api_event(home="A", away="B")
+    broken["bookmakers"][0]["markets"][0]["outcomes"].pop()  # sem a odd de fora
+    lines = PinnacleOdds(None, "k").parse([odds_api_event(), broken, odds_api_event("C", "D", totals=())])
+    assert [(line.home, line.away) for line in lines] == [("Sporting Lisbon", "FC Porto"), ("C", "D")]
+    first = lines[0]
+    assert sum(first.result.values()) == pytest.approx(1.0) and first.result["1"] > first.result["2"]
+    assert set(first.totals) == {2.5} and sum(first.totals[2.5].values()) == pytest.approx(1.0)
+    assert lines[1].totals == {}
+
+
+class FakeResponse:
+    def __init__(self, status, payload):
+        self.status_code, self.payload, self.headers, self.text = status, payload, {}, "erro"
+
+    def json(self):
+        return self.payload
+
+
+class FakeSession:
+    def __init__(self, response):
+        self.response, self.calls = response, []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append((url, params))
+        return self.response
+
+
+def test_pinnacle_fetch_asks_only_pinnacle_and_never_raises():
+    session = FakeSession(FakeResponse(200, [odds_api_event()]))
+    assert len(PinnacleOdds(session, "k").fetch("soccer_epl")) == 1
+    url, params = session.calls[0]
+    assert "soccer_epl" in url and params["bookmakers"] == "pinnacle" and params["markets"] == "h2h,totals"
+    assert PinnacleOdds(FakeSession(FakeResponse(401, {})), "k").fetch("soccer_epl") == []
+
+
+def sharp_line(result=(0.45, 0.28, 0.27), totals=None) -> SharpLine:
+    return SharpLine(NOW, "A", "B", dict(zip("1X2", result, strict=True)), totals or {})
+
+
+def test_implied_goals_keep_the_reference_exact_and_fill_the_other_markets():
+    line = sharp_line(totals={2.5: {"O": 0.55, "U": 0.45}, 3.0: {"O": 0.4, "U": 0.6}})
+    p = ImpliedGoals(-0.08, (0.45, 0.45)).probabilities(line)
+    assert p.probability("1x2", "1") == 0.45 and p.probability("totals", "O2.5") == 0.55
+    assert p.over25 == 0.55
+    assert ("totals", "O3") not in p.exact  # linhas inteiras (com devolução) não entram
+    assert p.expected_home > p.expected_away
+    handicap = p.probability("handicap", "-1|1")  # vitória da casa por 2 ou mais
+    assert 0 < handicap < 0.45
+    home_wins = sum(v for (i, j), v in p.full_time.items() if i > j)
+    assert home_wins == pytest.approx(0.45, abs=0.02)  # a matriz ajustada reproduz o resultado final
+
+
+def test_implied_goals_follow_the_favourite():
+    implied = ImpliedGoals(-0.08, (0.45, 0.45))
+    home_fav = implied.fit(sharp_line((0.70, 0.18, 0.12)))
+    away_fav = implied.fit(sharp_line((0.15, 0.22, 0.63)))
+    assert home_fav[0] > home_fav[1] and away_fav[1] > away_fav[0]
+
+
+# ---------- valor contra a referência ----------
+
+def test_with_reference_the_value_is_measured_against_pinnacle():
+    finder = ValueFinder(StakeSettings(min_edge=0.02, max_disagreement=0.05))
+    model = probs(0.30, 0.30, 0.40)       # o modelo discorda muito: sem referência, o jogo seria excluído
+    reference = probs(0.52, 0.26, 0.22)
+    bet = finder.best_bet("Liga", "P1", event(odds=(2.05, 3.4, 3.8)), "A", "B", model, reference=reference)
+    assert bet is not None and bet.selection == "1" and bet.probability == 0.52
+    assert bet.edge == pytest.approx(0.52 * 2.05 - 1) and bet.reference_probability == 0.52
+    assert bet.model_probability == 0.30
+    assert finder.best_bet("Liga", "P1", event(odds=(2.05, 3.4, 3.8)), "A", "B", model) is None
+
+
+def test_without_reference_the_old_blend_is_used_and_flagged():
+    finder = ValueFinder(StakeSettings(min_edge=0.0))
+    bet = finder.best_bet("Liga", "P1", event(odds=(2.2, 3.4, 3.6)), "A", "B", probs(0.50, 0.27, 0.23))
+    assert bet is not None and bet.reference_probability is None
+    assert 0.45 < bet.probability < 0.50  # mistura do modelo com a casa
+
+
+def test_high_probability_list_uses_the_reference_probability():
+    finder = ValueFinder(StakeSettings())
+    reference = probs(0.64, 0.22, 0.14)
+    likely = finder.high_probability("Liga", "P1", event(odds=(1.50, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
+                                     reference=reference)
+    assert likely is not None and likely.probability == 0.64 and likely.edge == pytest.approx(0.64 * 1.5 - 1)
+    assert finder.high_probability("Liga", "P1", event(odds=(1.50, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
+                                   reference=probs(0.55, 0.25, 0.20)) is None
+
+
+# ---------- Betano ----------
+
+def test_betano_reads_the_result_market_and_skips_live_games():
+    events = Betano(None, {}).parse((FIXTURES / "betano_league.html").read_text(encoding="utf-8"))
+    assert [(e.home, e.away) for e in events] == [("Estoril", "Santa Clara"), ("CS Marítimo", "Rio Ave FC")]
+    first = events[0]
+    assert first.bookmaker == "Betano" and first.odds == {"1": 3.0, "X": 3.3, "2": 2.42}
+    assert first.url.startswith("https://www.betano.pt/odds/") and first.kickoff.tzinfo is not None
+
+
+def test_betano_without_state_or_league_path_is_unavailable_not_a_crash():
+    with pytest.raises(BookmakerUnavailable):
+        Betano(None, {}).parse("<html>bloqueado</html>")
+    with pytest.raises(BookmakerUnavailable):
+        Betano(None, {}).fetch(32)
+
+
+# ---------- várias casas no mesmo jogo ----------
+
+class Book:
+    """Casa falsa com nome próprio."""
+
+    def __init__(self, name, events):
+        self.name, self.events = name, events
+
+    def fetch(self, competition_id):
+        return self.events.get(competition_id, [])
+
+    def markets(self, event):
+        return []
+
+
+class FakeReference:
+    def __init__(self, lines):
+        self.lines, self.calls = lines, []
+
+    def fetch(self, sport):
+        self.calls.append(sport)
+        return self.lines.get(sport, [])
+
+
+def named(bookmaker: str, home: str, away: str, odds) -> OddsEvent:
+    base = event(home, away, odds)
+    return OddsEvent(bookmaker, base.kickoff, home, away, base.odds, f"https://{bookmaker.lower()}.pt/{home}")
+
+
+def multi_analysis(tmp_path, books, lines):
+    league = League("Liga Portugal", "P1", 32, "pt-PT", odds_api_sport="soccer_portugal_primeira_liga")
+    settings = Settings(leagues=(league,), model=ModelSettings(), stake=StakeSettings(min_edge=0.02, min_picks=0),
+                        bankroll_eur=100, state_path=tmp_path / "state.json")
+    store = StateStore(settings.state_path)
+    llm = ScriptedLLM({"verdict": "confirm", "why": "ok", "risks": [], "news_points": []})
+    notifier = Recorder()
+    daily = DailyAnalysis(settings, FakeResults(season("P1", "Porto", "Tondela", ["Braga", "Rio Ave"])), books,
+                          TeamMatcher(store.team_names, ScriptedLLM({"mapping": {}})), PoissonModel(),
+                          ValueFinder(settings.stake), FakeNews(), BetAnalyst(llm), notifier, store,
+                          reference=FakeReference(lines))
+    return daily, notifier, store
+
+
+def test_the_bookmaker_that_pays_more_is_chosen_against_the_pinnacle_price(tmp_path):
+    line = SharpLine(NOW + timedelta(hours=10), "Porto", "Tondela", {"1": 0.55, "X": 0.25, "2": 0.20})
+    books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (1.80, 3.6, 4.6))]}),
+             Book("Betano", {32: [named("Betano", "Porto", "Tondela", (1.92, 3.7, 4.8))]})]
+    daily, notifier, store = multi_analysis(tmp_path, books, {"soccer_portugal_primeira_liga": [line]})
+    assert daily.run(NOW) is True
+    text = plain("\n".join(notifier.sent[0]))
+    assert "Na Betano (na Betclic 1,80)" in text and "odd 1,92" in text
+    assert "Odd justa 1,82 (Pinnacle sem margem)" in text and "1 jogos analisados" in text
+    pick = store.picks[0]
+    assert pick["bookmaker"] == "Betano" and pick["reference_probability"] == 0.55
+    assert pick["edge"] == pytest.approx(0.55 * 1.92 - 1, abs=1e-4)
+
+
+def test_same_team_with_different_names_in_each_source_is_one_game(tmp_path):
+    line = SharpLine(NOW + timedelta(hours=10), "FC Porto", "CD Tondela", {"1": 0.55, "X": 0.25, "2": 0.20})
+    books = [Book("Betclic", {32: [named("Betclic", "Porto", "Tondela", (1.80, 3.6, 4.6))]}),
+             Book("Betano", {32: [named("Betano", "FC Porto", "CD Tondela", (1.92, 3.7, 4.8))]})]
+    daily, notifier, _ = multi_analysis(tmp_path, books, {"soccer_portugal_primeira_liga": [line]})
+    daily.run(NOW)
+    text = plain("\n".join(notifier.sent[0]))
+    assert "sem dados" not in text and "1 jogos analisados" in text
+
+
+def test_league_without_pinnacle_prices_is_flagged(tmp_path):
+    books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
+    daily, notifier, _ = multi_analysis(tmp_path, books, {})
+    daily.run(NOW)
+    text = plain("\n".join(notifier.sent[0]))
+    assert "Liga Portugal: sem odds da Pinnacle (valor estimado pelo modelo)" in text
+
+
+# ---------- CLV ----------
+
+def test_closing_odds_are_read_from_the_csv():
+    header = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,PSCH,PSCD,PSCA,PC>2.5,PC<2.5\n"
+    rows = parse_results(header + "P1,13/12/2026,Porto,Tondela,2,0,1.50,4.20,7.00,1.90,1.98\n"
+                         "P1,13/12/2026,Braga,Rio Ave,1,1,,,,,\n", "P1")
+    assert set(rows[0].closing) == {"1x2", "totals"}
+    assert sum(rows[0].closing["1x2"].values()) == pytest.approx(1.0)
+    assert rows[1].closing == {}
+
+
+def test_clv_is_added_once_per_pick_and_averaged():
+    history = PickHistory([])
+    first, second = reviewed_bet(), reviewed_bet()
+    first.odds, second.odds = 2.10, 1.80
+    second.home, second.away = "Braga", "Rio Ave"
+    history.record([first, second], date(2026, 12, 11))
+    day = date.fromisoformat(history.picks[0]["kickoff"][:10])
+    closing = {"1x2": {"1": 0.50, "X": 0.27, "2": 0.23}}
+    results = [MatchResult("P1", day, first.home, first.away, 1, 0, closing=closing),
+               MatchResult("P1", day, "Braga", "Rio Ave", 0, 0)]  # sem odds de fecho
+    assert history.add_closing(results) == 1
+    assert history.picks[0]["clv"] == pytest.approx(2.10 * 0.50 - 1)
+    assert "clv" not in history.picks[1]
+    assert history.add_closing(results) == 0  # não recalcula
+    history.settle(results)
+    perf = summarise(history.picks)
+    assert perf.clv == pytest.approx(0.05) and perf.clv_count == 1
+    assert "CLV +5,0%" in ReportBuilder().performance_line("Últimos 30 dias", perf)
+
+
+def test_bet_block_shows_where_and_the_fair_price_or_that_it_is_missing():
+    bet = reviewed_bet()
+    bet.reference_probability, bet.alternatives = bet.probability, {"Betano": 2.0}
+    text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
+    assert "Na Betclic (na Betano 2,00)" in text and "Pinnacle sem margem" in text
+    bet.reference_probability, bet.alternatives = None, {}
+    text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
+    assert "Sem odds da Pinnacle" in text and "Na Betclic" in text

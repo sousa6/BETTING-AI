@@ -5,11 +5,12 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import requests
 
+from .fair import devig_power
 from .http import DEFAULT_TIMEOUT
 
 log = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ class MatchResult:
         away_xg: Golos esperados de fora.
         home_ht: Golos da casa ao intervalo, se o ficheiro os tiver.
         away_ht: Golos de fora ao intervalo.
+        closing: Probabilidades sem margem das odds de fecho da Pinnacle, por mercado ({"1x2": {"1": p, …},
+            "totals": {"O2.5": p, "U2.5": p}}); vazio se o ficheiro não as tiver. Servem para o CLV.
     """
 
     league: str
@@ -42,6 +45,7 @@ class MatchResult:
     away_xg: float | None = None
     home_ht: int | None = None
     away_ht: int | None = None
+    closing: dict[str, dict[str, float]] = field(default_factory=dict)
 
     @property
     def outcome(self) -> str:
@@ -80,6 +84,19 @@ def _day(value: str) -> date | None:
     return None
 
 
+CLOSING_COLUMNS = {"1x2": {"1": "PSCH", "X": "PSCD", "2": "PSCA"}, "totals": {"O2.5": "PC>2.5", "U2.5": "PC<2.5"}}
+
+
+def _closing(row: dict) -> dict[str, dict[str, float]]:
+    """Odds de fecho da Pinnacle da linha do CSV, sem margem, por mercado (só os mercados completos)."""
+    closing = {}
+    for market, columns in CLOSING_COLUMNS.items():
+        odds = {key: _float(row.get(column)) for key, column in columns.items()}
+        if all(o is not None and o > 1 for o in odds.values()):
+            closing[market] = devig_power(odds)  # type: ignore[arg-type]
+    return closing
+
+
 def parse_results(text: str, league: str) -> list[MatchResult]:
     """Converte o CSV de uma divisão em jogos terminados (linhas incompletas são ignoradas).
 
@@ -97,7 +114,7 @@ def parse_results(text: str, league: str) -> list[MatchResult]:
         results.append(MatchResult(league, day, row["HomeTeam"].strip(), row["AwayTeam"].strip(), int(home_goals),
                                    int(away_goals), _float(row.get("HxG")), _float(row.get("AxG")),
                                    None if home_ht is None else int(home_ht),
-                                   None if away_ht is None else int(away_ht)))
+                                   None if away_ht is None else int(away_ht), _closing(row)))
     return sorted(results, key=lambda r: r.day)
 
 

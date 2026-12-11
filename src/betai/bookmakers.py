@@ -4,8 +4,11 @@ Betclic: a página de cada competição traz, embutido (estado do Angular, "ng-s
 (Resultado 1X2); a página de cada jogo traz também handicap, intervalo, golos e ambas marcam (ver markets.py). Os
 cantos e outras estatísticas só carregam depois de a página abrir no browser, por isso ficam de fora.
 
-Betano: o site recusa leituras automáticas (HTTP 403, proteção anti-robôs). Não se tenta contornar essa proteção;
-a casa fica disponível para quando houver uma forma permitida de obter as odds (ex.: uma API de odds).
+Betano: a página de cada liga traz, embutido (window["initial_state"]), o Resultado Final de cada jogo. As páginas de
+desporto estão abertas no robots.txt; se o site recusar a leitura (ex.: a partir dos servidores do GitHub), a casa
+fica de fora nesse dia, sem tentar contornar a recusa.
+
+Com várias casas, o mesmo jogo aparece uma vez por casa e fica a aposta da casa que paga mais (ver pipeline.py).
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import logging
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 import requests
 
@@ -256,3 +259,67 @@ class FallbackBookmaker(Bookmaker):
         """Mercados do jogo pela fonte de onde vieram as odds do jogo."""
         source = next((s for s in self.sources if s.name == event.bookmaker), None)
         return source.markets(event) if source else []
+
+
+class Betano(Bookmaker):
+    """Odds 1X2 da Betano Portugal, lidas do estado embutido na página de cada liga."""
+
+    name = "Betano"
+    BASE = "https://www.betano.pt"
+    URL = BASE + "/sport/futebol/{path}/"
+    _STATE = re.compile(r'window\["initial_state"\]\s*=\s*(\{.*?\})\s*</script>', re.S)
+
+    def __init__(self, session: requests.Session, paths: dict[int, str]) -> None:
+        """Cria a fonte.
+
+        Args:
+            session: Sessão HTTP partilhada.
+            paths: Liga (betclic_id do config) → caminho da liga na Betano ("portugal/primeira-liga/17083").
+        """
+        self.session = session
+        self.paths = paths
+
+    def fetch(self, competition_id: int) -> list[OddsEvent]:
+        """Descarrega a página da liga e lê os jogos."""
+        path = self.paths.get(competition_id)
+        if not path:
+            raise BookmakerUnavailable(f"Betano: liga {competition_id} sem betano_path no config")
+        try:
+            response = self.session.get(self.URL.format(path=path), timeout=DEFAULT_TIMEOUT)
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            raise BookmakerUnavailable(f"Betano recusou {path}: {exc}") from exc
+        return self.parse(response.text)
+
+    def parse(self, html: str) -> list[OddsEvent]:
+        """Jogos (não em direto) com as três odds do Resultado Final.
+
+        Raises:
+            BookmakerUnavailable: se a página não tiver o estado embutido.
+        """
+        match = self._STATE.search(html)
+        if not match:
+            raise BookmakerUnavailable("Betano: a página não tem o estado embutido (o formato mudou?)")
+        try:
+            blocks = json.loads(match.group(1))["data"]["blocks"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise BookmakerUnavailable(f"Betano: estado com formato inesperado ({exc})") from exc
+        events = {e.url: e for block in blocks for game in block.get("events") or [] if (e := self._event(game))}
+        return sorted(events.values(), key=lambda e: e.kickoff)
+
+    def _event(self, game: dict) -> OddsEvent | None:
+        """Converte um jogo do estado da página; None se faltar algo ou estiver em direto."""
+        if game.get("liveNow") or game.get("isLive"):
+            return None
+        participants = [str(p.get("name", "")).strip() for p in game.get("participants") or []]
+        market = next((m for m in game.get("markets") or [] if m.get("type") == "MRES"), None)
+        prices = {str(s.get("name")): s.get("price") for s in (market or {}).get("selections") or []}
+        try:
+            home, away = participants
+            odds = {key: float(prices[key]) for key in SELECTIONS}
+            kickoff = datetime.fromtimestamp(int(game["startTime"]) / 1000, UTC)
+        except (KeyError, TypeError, ValueError):
+            return None
+        if any(o <= 1 for o in odds.values()):
+            return None
+        return OddsEvent(self.name, kickoff, home, away, odds, self.BASE + str(game.get("url", "")))

@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .analyst import BetAnalyst, PerformanceAnalyst
-from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
+from .bookmakers import Betano, Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .config import load_settings
 from .formations import EspnFormations, FormationStore
 from .http import make_session
@@ -22,6 +22,7 @@ from .notifier import ConsoleNotifier, Notifier, TelegramNotifier
 from .pipeline import DailyAnalysis
 from .results import FootballDataSource
 from .scores import EspnScores
+from .sharp import PinnacleOdds
 from .tracker import StateStore
 from .value import ValueFinder
 
@@ -65,12 +66,16 @@ def main(argv: list[str] | None = None) -> int:
         sports = {lg.betclic_id: lg.odds_api_sport for lg in settings.leagues if lg.odds_api_sport}
         sources.append(TheOddsApi(session, settings.odds_api_key, sports))
     else:
-        log.info("Sem ODDS_API_KEY: só a leitura direta da Betclic")
+        log.info("Sem ODDS_API_KEY: só a leitura direta da Betclic, sem o preço justo da Pinnacle")
+    bookmakers: list[Bookmaker] = [FallbackBookmaker(sources)]
+    if betano := {lg.betclic_id: lg.betano_path for lg in settings.leagues if lg.betano_path}:
+        bookmakers.append(Betano(session, betano))
     m = settings.model
     analysis = DailyAnalysis(
         settings=settings,
         results=FootballDataSource(session, m.seasons_back),
-        bookmakers=[FallbackBookmaker(sources)],
+        bookmakers=bookmakers,
+        reference=PinnacleOdds(session, settings.odds_api_key) if settings.odds_api_key else None,
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
         finder=ValueFinder(settings.stake),

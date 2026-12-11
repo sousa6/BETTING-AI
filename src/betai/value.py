@@ -1,9 +1,11 @@
 """Deteção de apostas com valor e cálculo da stake (percentagem da banca).
 
-Probabilidade final = mistura da probabilidade do modelo com a do mercado (odds da casa sem a margem).
-Misturar com o mercado é deliberado: o modelo só vê resultados, o mercado já reflete lesões, onzes e notícias.
-Assim, uma aposta só tem valor quando o modelo discorda do mercado de forma consistente, e as discordâncias
-enormes (sinal de que falta informação ao modelo) são excluídas.
+Probabilidade final:
+- com referência (odds da Pinnacle sem margem, ver sharp.py): a da referência. É o preço mais afinado do mercado e o
+  backtest mostra que o nosso modelo não lhe acrescenta nada; o valor mede-se então contra ela.
+- sem referência (a Pinnacle não tem o jogo ou a The Odds API falhou): mistura da probabilidade do modelo com a da
+  própria casa sem margem, excluindo as discordâncias enormes (sinal de que falta informação ao modelo). É uma
+  estimativa mais fraca, e o relatório di-lo.
 
 Stake = fração de Kelly (por omissão 1/4) da Kelly completa, com limites por aposta e por dia:
     Kelly completa f* = (p × odd − 1) / (odd − 1)
@@ -67,6 +69,8 @@ class ValueBet:
         market: Mercado ("1x2", "handicap", "ht", "totals", "btts").
         label: Seleção por extenso (vazio no resultado final: é construída a partir dos nomes).
         high: True se é da lista "alta probabilidade" (sem stake; não conta para os totais das apostas com valor).
+        reference_probability: Probabilidade da referência (Pinnacle sem margem); None se o jogo não a tinha.
+        alternatives: Odd da mesma seleção nas outras casas (casa → odd), para comparar.
     """
 
     league: str
@@ -91,6 +95,8 @@ class ValueBet:
     market: str = "1x2"
     label: str = ""
     high: bool = False
+    reference_probability: float | None = None
+    alternatives: dict[str, float] = field(default_factory=dict)
 
     @property
     def selection_label(self) -> str:
@@ -109,7 +115,7 @@ class ValueFinder:
 
     def best_bet(self, league: str, code: str, event: OddsEvent, home: str, away: str,
                  prediction: Probabilities, relaxed: bool = False,
-                 books: list[MarketBook] | None = None) -> ValueBet | None:
+                 books: list[MarketBook] | None = None, reference: Probabilities | None = None) -> ValueBet | None:
         """A seleção com mais valor do jogo, em todos os mercados, se passar os filtros (uma aposta por jogo).
 
         Cada livro (linha de um mercado) tira a sua própria margem; o resultado final (event.odds) entra sempre.
@@ -118,19 +124,22 @@ class ValueFinder:
             relaxed: Para as apostas de complemento: só exige o intervalo de odds e que modelo e mercado não
                 discordem demasiado (sem valor nem probabilidade mínimos).
             books: Outros mercados do jogo (handicap, intervalo, golos, ambas marcam).
+            reference: Probabilidades segundo a Pinnacle (ver sharp.py); None = sem referência.
         """
         main = MarketBook("1x2", tuple(Selection("1x2", k, "", event.odds[k]) for k in SELECTIONS))
         best: ValueBet | None = None
         for book in [main, *(books or [])]:
             fair = fair_probabilities({s.key: s.odds for s in book.selections})
             for sel in book.selections:
-                bet = self._evaluate(league, code, event, home, away, prediction, sel, fair[sel.key], relaxed)
+                bet = self._evaluate(league, code, event, home, away, prediction, sel, fair[sel.key], relaxed,
+                                     reference)
                 if bet and (best is None or bet.edge > best.edge):
                     best = bet
         return best
 
     def high_probability(self, league: str, code: str, event: OddsEvent, home: str, away: str,
-                         prediction: Probabilities, books: list[MarketBook] | None = None) -> ValueBet | None:
+                         prediction: Probabilities, books: list[MarketBook] | None = None,
+                         reference: Probabilities | None = None) -> ValueBet | None:
         """A seleção do jogo para a lista "alta probabilidade": hipótese ≥ high_probability e odd ≥
         high_probability_min_odds (sem exigir valor); entre as que cumprem, a de maior valor esperado. Sem stake.
         """
@@ -140,37 +149,50 @@ class ValueFinder:
         for book in [main, *(books or [])]:
             fair = fair_probabilities({s.key: s.odds for s in book.selections})
             for sel in book.selections:
-                model_p = prediction.probability(sel.market, sel.key)
-                if model_p is None or sel.odds < r.high_probability_min_odds:
+                if sel.odds < r.high_probability_min_odds:
                     continue
-                if abs(model_p - fair[sel.key]) > r.max_disagreement:
-                    continue
-                probability = r.model_weight * model_p + (1 - r.model_weight) * fair[sel.key]
-                if probability < r.high_probability:
+                probability, model_p, reference_p = self._probability(prediction, sel, fair[sel.key], reference)
+                if probability is None or probability < r.high_probability:
                     continue
                 bet = ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, fair[sel.key],
                                probability, probability * sel.odds - 1, prediction=prediction, market=sel.market,
-                               label=sel.label, high=True)
+                               label=sel.label, high=True, reference_probability=reference_p)
                 if best is None or bet.edge > best.edge:
                     best = bet
         return best
 
-    def _evaluate(self, league: str, code: str, event: OddsEvent, home: str, away: str, prediction: Probabilities,
-                  sel: Selection, market_p: float, relaxed: bool) -> ValueBet | None:
-        """Aplica os filtros a uma seleção; devolve a aposta (com a stake de Kelly) ou None."""
+    def _probability(self, prediction: Probabilities, sel: Selection, market_p: float,
+                     reference: Probabilities | None) -> tuple[float | None, float, float | None]:
+        """Probabilidade final de uma seleção (ver o topo do módulo), a do modelo e a da referência.
+
+        A final é None quando não há referência e o modelo não a sabe calcular ou discorda demasiado da casa.
+        """
         r = self.rules
         model_p = prediction.probability(sel.market, sel.key)
-        if model_p is None or not r.min_odds <= sel.odds <= r.max_odds:
+        reference_p = reference.probability(sel.market, sel.key) if reference else None
+        if reference_p is not None:
+            return reference_p, model_p if model_p is not None else reference_p, reference_p
+        if model_p is None or abs(model_p - market_p) > r.max_disagreement:
+            return None, model_p or 0.0, None
+        return r.model_weight * model_p + (1 - r.model_weight) * market_p, model_p, None
+
+    def _evaluate(self, league: str, code: str, event: OddsEvent, home: str, away: str, prediction: Probabilities,
+                  sel: Selection, market_p: float, relaxed: bool,
+                  reference: Probabilities | None = None) -> ValueBet | None:
+        """Aplica os filtros a uma seleção; devolve a aposta (com a stake de Kelly) ou None."""
+        r = self.rules
+        if not r.min_odds <= sel.odds <= r.max_odds:
             return None
-        if abs(model_p - market_p) > r.max_disagreement:
+        probability, model_p, reference_p = self._probability(prediction, sel, market_p, reference)
+        if probability is None:
             return None
-        probability = r.model_weight * model_p + (1 - r.model_weight) * market_p
         edge = probability * sel.odds - 1
         if not relaxed and (probability < r.min_probability or edge < r.min_edge):
             return None
         return ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, market_p, probability, edge,
                         stake=r.filler_stake if relaxed else r.kelly_fraction * kelly(probability, sel.odds),
-                        prediction=prediction, filler=relaxed, market=sel.market, label=sel.label)
+                        prediction=prediction, filler=relaxed, market=sel.market, label=sel.label,
+                        reference_probability=reference_p)
 
     def finalize(self, bets: list[ValueBet], fillers: list[ValueBet] | None = None, already: int = 0,
                  already_stake: float = 0.0) -> list[ValueBet]:

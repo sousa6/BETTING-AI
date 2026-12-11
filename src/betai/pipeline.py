@@ -1,8 +1,9 @@
 """Execução diária do Betting-AI.
 
-Manhã (a partir de report_hour): resultados → modelo e padrões → odds → valor → notícias e análise → stakes →
-relatório. Noite (a partir de evening_report_time): liquida as apostas do dia pelo placar e envia a performance.
-Cada um sai uma vez por dia; o cron externo pode acordar o bot com a frequência que quiser.
+Manhã (a partir de report_hour): resultados → modelo e padrões → odds (todas as casas) e preço justo (Pinnacle) →
+valor → notícias e análise → stakes → relatório. Noite (a partir de evening_report_time): liquida as apostas do dia
+pelo placar e envia a performance. Cada um sai uma vez por dia; o cron externo pode acordar o bot com a
+frequência que quiser.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from .config import League, Settings
 from .formations import EspnFormations, FormationAnalyzer
 from .markets import MarketBook
-from .model import FittedModel, PoissonModel
+from .model import FittedModel, PoissonModel, Probabilities
 from .names import TeamMatcher
 from .news import NewsSearch
 from .notifier import Notifier
@@ -25,6 +26,7 @@ from .patterns import PatternAnalyzer
 from .report import DayReport, EveningReport, ReportBuilder
 from .results import FootballDataSource, MatchResult, season_code
 from .scores import EspnScores
+from .sharp import ImpliedGoals, PinnacleOdds, SharpLine
 from .strength import ScheduleAnalyzer
 from .tracker import PickHistory, StateStore, summarise
 from .value import ValueBet, ValueFinder
@@ -50,8 +52,10 @@ class DailyAnalysis:
     def __init__(self, settings: Settings, results: FootballDataSource, bookmakers: list[Bookmaker],
                  matcher: TeamMatcher, model: PoissonModel, finder: ValueFinder, news: NewsSearch,
                  analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
-                 performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None) -> None:
-        """Liga as peças (ver main.py)."""
+                 performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None,
+                 reference: PinnacleOdds | None = None) -> None:
+        """Liga as peças (ver main.py); `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo)."""
+        self.reference = reference
         self.formations = formations
         self.scores = scores
         self.performance = performance
@@ -176,6 +180,7 @@ class DailyAnalysis:
             warnings += scan.warnings
             all_results += scan.results
         settled = self.history.settle(all_results)
+        log.info("CLV juntado a %d apostas", self.history.add_closing(all_results))
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
                  settled)
         reviewed, avoided = self._review(candidates, now, self.settings.max_analyses)
@@ -220,13 +225,17 @@ class DailyAnalysis:
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
         tactics = self._tactics(league, fitted)
         events, warnings = self._events(league, window)
-        names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
+        lines = self._reference_lines(league, window, warnings)
+        names = self._names(league, events, lines, fitted)
+        implied = ImpliedGoals(fitted.rho, fitted.half_time_share, fitted.max_goals)
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
-        high: list[ValueBet] = []
-        analysed, unmatched = 0, []
+        high: dict[tuple[str, str], ValueBet] = {}
+        offers: dict[tuple[str, str], list[OddsEvent]] = {}
+        references: dict[tuple[str, str], Probabilities | None] = {}
+        unmatched = []
         # um jogo já sugerido não volta a entrar (as janelas de 24 h de relatórios seguidos sobrepõem-se); compara
-        # pelos nomes dos dados, iguais seja qual for a fonte das odds (Betclic, The Odds API…)
+        # pelos nomes dos dados, iguais seja qual for a fonte das odds (Betclic, Betano, The Odds API…)
         picked = {(p["league"], p["home"], p["away"], p["kickoff"][:10]) for p in self.store.picks}
         for event in events:
             home, away = names.get(event.home), names.get(event.away)
@@ -235,22 +244,84 @@ class DailyAnalysis:
                 continue
             if (league.code, home, away, event.kickoff.date().isoformat()) in picked:
                 continue
-            analysed += 1
+            key = (home, away)
+            offers.setdefault(key, []).append(event)
             prediction = fitted.predict(home, away)
-            books = self._books(event)
+            if key not in references:
+                line = self._match_line(lines, names, home, away, event.kickoff)
+                references[key] = implied.probabilities(line, (prediction.expected_home, prediction.expected_away)) \
+                    if line else None
+            reference, books = references[key], self._books(event)
+            context = self._context(patterns, schedule, tactics, home, away)
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
-                                                       books)) is not None:
-                likely.context = self._context(patterns, schedule, tactics, home, away)
-                high.append(likely)
+                                                       books, reference)) is not None:
+                self._keep(high, key, likely, context)
             for pool, relaxed in ((best, False), (fillers, True)):
-                bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed, books)
-                if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
-                    bet.context = self._context(patterns, schedule, tactics, home, away)
-                    pool[(home, away)] = bet
+                bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed, books,
+                                           reference)
+                if bet:
+                    self._keep(pool, key, bet, context)
         if unmatched:
-            warnings.append(f"{league.name}: sem dados para {', '.join(unmatched)}")
+            warnings.append(f"{league.name}: sem dados para {', '.join(sorted(set(unmatched)))}")
+        if lines and (missing := [k for k, ref in references.items() if ref is None]):
+            warnings.append(f"{league.name}: sem odds da Pinnacle para {len(missing)} jogo(s) (valor estimado pelo "
+                            "modelo)")
+        for pool in (best, fillers, high):
+            for key, bet in pool.items():
+                bet.alternatives = self._alternatives(bet, offers.get(key, []))
         extra = [b for key, b in fillers.items() if key not in best]
-        return LeagueScan(list(best.values()), extra, analysed, results, warnings, high)
+        return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()))
+
+    def _names(self, league: League, events: list[OddsEvent], lines: list[SharpLine],
+               fitted: FittedModel) -> dict[str, str]:
+        """Nomes de cada fonte (cada casa e a referência) → nomes dos dados.
+
+        Cada fonte é traduzida à parte: dentro de uma fonte, dois nomes nunca dão a mesma equipa, mas fontes diferentes
+        dão ("Alavés" na Betclic e "Deportivo Alavés" na Betano são a mesma equipa dos dados).
+        """
+        groups: dict[str, list[str]] = {}
+        for event in events:
+            groups.setdefault(event.bookmaker, []).extend((event.home, event.away))
+        groups["referência"] = [n for line in lines for n in (line.home, line.away)]
+        names: dict[str, str] = {}
+        for group in groups.values():
+            if group:
+                names |= self.matcher.resolve(league.code, group, fitted.teams)
+        return names
+
+    @staticmethod
+    def _keep(pool: dict[tuple[str, str], ValueBet], key: tuple[str, str], bet: ValueBet, context: dict) -> None:
+        """Guarda a aposta se for a primeira do jogo ou tiver mais valor do que a guardada (ex.: noutra casa)."""
+        if key not in pool or bet.edge > pool[key].edge:
+            bet.context = context
+            pool[key] = bet
+
+    @staticmethod
+    def _alternatives(bet: ValueBet, events: list[OddsEvent]) -> dict[str, float]:
+        """Odd da mesma seleção do resultado final nas outras casas (para o relatório comparar)."""
+        if bet.market != "1x2":
+            return {}
+        return {e.bookmaker: e.odds[bet.selection] for e in events if e.bookmaker != bet.event.bookmaker}
+
+    def _reference_lines(self, league: League, window: tuple[datetime, datetime],
+                         warnings: list[str]) -> list[SharpLine]:
+        """Preços da Pinnacle dos jogos da janela (vazio sem fonte, sem chave da liga ou se falhar)."""
+        if not self.reference or not league.odds_api_sport:
+            return []
+        start, end = window
+        lines = [line for line in self.reference.fetch(league.odds_api_sport)
+                 if start - timedelta(hours=6) <= line.kickoff <= end + timedelta(hours=6)]
+        if not lines:
+            warnings.append(f"{league.name}: sem odds da Pinnacle (valor estimado pelo modelo)")
+        return lines
+
+    @staticmethod
+    def _match_line(lines: list[SharpLine], names: dict[str, str], home: str, away: str,
+                    kickoff: datetime) -> SharpLine | None:
+        """O jogo da referência com as mesmas equipas (nomes dos dados) e início a menos de 6 h."""
+        found = [line for line in lines if names.get(line.home) == home and names.get(line.away) == away
+                 and abs((line.kickoff - kickoff).total_seconds()) < 6 * 3600]
+        return min(found, key=lambda line: abs((line.kickoff - kickoff).total_seconds()), default=None)
 
     def _books(self, event: OddsEvent) -> list[MarketBook]:
         """Outros mercados do jogo (handicap, intervalo, golos, ambas marcam), da casa de onde vieram as odds."""

@@ -2,6 +2,11 @@
 
 O histórico serve para medir, com dados, se as sugestões dão lucro: cada aposta fica registada com a odd e a stake
 e é liquidada quando o resultado aparece nos dados (o football-data atualiza 2 a 3 vezes por semana).
+
+CLV (closing line value): quanto a odd apanhada vale contra a probabilidade de fecho da Pinnacle (sem margem),
+    CLV = odd × probabilidade de fecho − 1
+É o melhor sinal precoce de que se está a ganhar à casa: o lucro precisa de milhares de apostas para deixar de ser
+sorte; um CLV médio positivo vê-se em dezenas.
 """
 
 from __future__ import annotations
@@ -46,6 +51,9 @@ class Performance:
         staked: Soma das stakes (fração da banca).
         profit: Lucro (fração da banca; negativo = prejuízo).
         pending: Apostas ainda por liquidar.
+        clv: CLV médio das apostas que o têm (None se nenhuma tiver).
+        clv_count: Quantas apostas têm CLV.
+        expected_won: Vitórias esperadas pelas probabilidades no momento da aposta.
     """
 
     settled: int
@@ -53,6 +61,9 @@ class Performance:
     staked: float
     profit: float
     pending: int
+    clv: float | None = None
+    clv_count: int = 0
+    expected_won: float = 0.0
 
     @property
     def roi(self) -> float | None:
@@ -78,7 +89,9 @@ class PickHistory:
                 "selection_label": bet.selection_label, "odds": bet.odds, "stake": bet.stake,
                 "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
-                "high": bet.high,
+                "high": bet.high, "bookmaker": bet.event.bookmaker,
+                "reference_probability": None if bet.reference_probability is None
+                else round(bet.reference_probability, 4),
             })
 
     @staticmethod
@@ -142,6 +155,26 @@ class PickHistory:
             settled += self._apply(pick, (result.home_goals, result.away_goals), half)
         return settled
 
+    def add_closing(self, results: list[MatchResult]) -> int:
+        """Junta o CLV às apostas que ainda não o têm, com as odds de fecho da Pinnacle dos resultados.
+
+        Só para o resultado final e a linha de 2,5 golos (as que o football-data traz). Devolve quantas mudaram.
+        """
+        index = {(r.league, r.home, r.away): r for r in results if r.closing}
+        added = 0
+        for pick in self.picks:
+            if "clv" in pick:
+                continue
+            result = index.get((pick["league"], pick["home"], pick["away"]))
+            kickoff = datetime.fromisoformat(pick["kickoff"]).date()
+            if not result or abs((result.day - kickoff).days) > 1:
+                continue
+            closing = result.closing.get(pick.get("market", "1x2"), {}).get(pick["selection"])
+            if closing is not None:
+                pick["clv"] = round(pick["odds"] * closing - 1, 4)
+                added += 1
+        return added
+
     def performance(self, today: date, days: int | None = None) -> Performance:
         """Resumo das apostas (com stake) dos últimos `days` dias (None = todas); sem a lista "alta probabilidade"."""
         start = today - timedelta(days=days) if days else date.min
@@ -151,6 +184,9 @@ class PickHistory:
 def summarise(picks: list[dict]) -> Performance:
     """Resumo de uma lista de apostas (ganhas, apostado, resultado e pendentes)."""
     done = [p for p in picks if p["status"] in ("won", "lost")]
+    clvs = [p["clv"] for p in picks if p.get("clv") is not None]
     return Performance(settled=len(done), won=sum(p["status"] == "won" for p in done),
                        staked=sum(p["stake"] for p in done), profit=sum(p["profit"] for p in done),
-                       pending=sum(p["status"] == "pending" for p in picks))
+                       pending=sum(p["status"] == "pending" for p in picks),
+                       clv=sum(clvs) / len(clvs) if clvs else None, clv_count=len(clvs),
+                       expected_won=sum(p.get("probability", 0.0) for p in done))

@@ -36,6 +36,8 @@ class Probabilities:
         expected_away: Golos esperados de fora.
         full_time: Matriz de resultados finais {(golos casa, golos fora): probabilidade}.
         half_time: Matriz de resultados ao intervalo.
+        exact: Probabilidades conhecidas diretamente, que prevalecem sobre a matriz ({(mercado, seleção): p}; ex.:
+            as linhas de golos da Pinnacle, ver sharp.py).
     """
 
     home: float
@@ -47,6 +49,7 @@ class Probabilities:
     expected_away: float
     full_time: dict[tuple[int, int], float] | None = None
     half_time: dict[tuple[int, int], float] | None = None
+    exact: dict[tuple[str, str], float] | None = None
 
     def outcome(self, selection: str) -> float:
         """Probabilidade de "1", "X" ou "2"."""
@@ -54,6 +57,8 @@ class Probabilities:
 
     def probability(self, market: str, key: str) -> float | None:
         """Probabilidade de uma seleção de qualquer mercado (None se faltar a matriz necessária)."""
+        if self.exact and (market, key) in self.exact:
+            return self.exact[(market, key)]
         if market == "1x2":
             return self.outcome(key)
         matrix = self.half_time if market == "ht" else self.full_time

@@ -5,6 +5,12 @@ name: Betting-AI
 # execução a partir de report_hour e de evening_report_time.
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto (conforme a hora), morning (relatório da manhã já) ou evening (performance já)"
+        default: auto
+        type: choice
+        options: [auto, morning, evening]
   schedule:
     - cron: "15 9,11,14 * * *"   # relatório da manhã
     - cron: "40 22,23 * * *"     # performance da noite (23:40 em Lisboa, no inverno e no verão)
@@ -29,8 +35,14 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Análise do dia
         working-directory: src
-        run: python -m betai.main
+        run: |
+          case "${MODE:-auto}" in
+            morning) python -m betai.main --morning ;;
+            evening) python -m betai.main --evening ;;
+            *) python -m betai.main ;;
+          esac
         env:
+          MODE: ${{ inputs.mode }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}

@@ -112,10 +112,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 ### 2. Repositório no GitHub
 1. Cria um repositório **privado** e vazio (sem README nem .gitignore) e envia esta pasta.
 2. *Settings → Secrets and variables → Actions → New repository secret*:
-   `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (do bot novo), `ANTHROPIC_API_KEY` (o LLM é o Claude Opus 5.5
-   com esforço `xhigh`, ver `llm_model` no `config.yaml`) e `ODDS_API_KEY` (conta grátis em the-odds-api.com).
-   Com um modelo que não comece por `claude-`, usa-se em vez disso `LLM_API_KEY` (e `LLM_BASE_URL`), numa API
-   compatível com a OpenAI.
+   `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (do bot novo), `LLM_API_KEY` (a mesma do U23 Scout),
+   `ODDS_API_KEY` (conta grátis em the-odds-api.com) e, se o U23 Scout tiver, `LLM_BASE_URL`.
 3. *Settings → Actions → General → Workflow permissions*: **Read and write** (o workflow grava o estado).
 
 ### 3. Acordar o GitHub (cron-job.org)

@@ -86,7 +86,6 @@ class Settings:
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
     llm_base_url: str | None = None
-    anthropic_api_key: str | None = field(default=None, repr=False)
     odds_api_key: str | None = field(default=None, repr=False)
 
 
@@ -149,6 +148,5 @@ def load_settings(root: Path) -> Settings:
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),
         llm_base_url=env("LLM_BASE_URL"),
-        anthropic_api_key=env("ANTHROPIC_API_KEY"),
         odds_api_key=env("ODDS_API_KEY"),
     )

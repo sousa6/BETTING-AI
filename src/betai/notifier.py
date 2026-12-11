@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 import requests
 
 from .http import DEFAULT_TIMEOUT
+from .report import plain
 
 log = logging.getLogger(__name__)
 
@@ -26,12 +27,12 @@ class ConsoleNotifier(Notifier):
     def send(self, messages: list[str]) -> bool:
         """Imprime as mensagens."""
         for text in messages:
-            print(f"{text}\n{'─' * 40}")
+            print(f"{plain(text)}\n{'═' * 40}")
         return True
 
 
 class TelegramNotifier(Notifier):
-    """Envia as mensagens por um bot do Telegram (sem pré-visualização dos links)."""
+    """Envia as mensagens por um bot do Telegram (formatação HTML, sem pré-visualização dos links)."""
 
     API = "https://api.telegram.org/bot{token}/sendMessage"
 
@@ -46,7 +47,8 @@ class TelegramNotifier(Notifier):
         for text in messages:
             try:
                 response = self.session.post(self.url, timeout=DEFAULT_TIMEOUT, json={
-                    "chat_id": self.chat_id, "text": text, "disable_web_page_preview": True})
+                    "chat_id": self.chat_id, "text": text, "parse_mode": "HTML",
+                    "disable_web_page_preview": True})
                 response.raise_for_status()
             except requests.RequestException as exc:  # o URL tem o token: nunca vai para o log
                 status = exc.response.status_code if exc.response is not None else type(exc).__name__

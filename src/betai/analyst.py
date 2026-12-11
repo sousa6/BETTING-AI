@@ -26,12 +26,16 @@ head-to-head and recent news. Decide whether the bet still makes sense:
 - "caution": a relevant doubt (a key player doubtful, rotation likely, poor recent form the model may underrate);
 - "avoid": the news clearly weakens the selection (key absences on the selected side, key returns on the other,
   a much weaker line-up expected) or the patterns strongly contradict it.
-Use ONLY the information given. Never invent players, injuries, numbers or results. If the news says nothing
-relevant, say so and judge from the patterns.
+Use ONLY the information given. Never invent players, injuries, numbers or results.
+The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",
+"probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
+the data (recent form, home/away record, goals scored/conceded, head-to-head, relevant news) and, in a few words,
+that the odds pay more than the estimated chance. If is_complement is true, say plainly that it is a complement bet,
+the best option left on a day with few value bets, without the minimum value.
 Reply with JSON:
 {"verdict": "confirm"|"caution"|"avoid",
- "summary": "2-3 sentences in pt-PT: why the bet has (or has not) value, citing the patterns/numbers given",
- "risks": ["short risk in pt-PT", ...],          // 0-3
+ "why": "2-3 short sentences in pt-PT (see above)",
+ "risks": ["short risk in pt-PT, max 8 words", ...],  // 0-2
  "news_points": ["short relevant news fact in pt-PT", ...]}  // 0-3, only facts present in the news"""
 
 
@@ -53,6 +57,7 @@ class BetAnalyst:
             "model_probability_pct": round(100 * bet.model_probability, 1),
             "market_probability_pct": round(100 * bet.market_probability, 1),
             "blended_probability_pct": round(100 * bet.probability, 1), "expected_value_pct": round(100 * bet.edge, 1),
+            "is_complement": bet.filler,
             "model_expected_goals": [round(bet.prediction.expected_home, 2), round(bet.prediction.expected_away, 2)]
             if bet.prediction else None,
             **bet.context,
@@ -62,12 +67,13 @@ class BetAnalyst:
             answer = self.llm.json(ANALYSIS_SYSTEM, json.dumps(payload, ensure_ascii=False))
         except LLMError as exc:
             log.warning("Análise indisponível para %s: %s", payload["match"], exc)
-            bet.verdict, bet.analysis = "caution", "Análise de notícias indisponível: stake reduzida por precaução."
+            bet.verdict = "caution"
+            bet.risks = ["Notícias não analisadas: stake reduzida"]
             return bet
         verdict = str(answer.get("verdict", "")).lower()
         bet.verdict = verdict if verdict in VERDICTS else "caution"
-        bet.analysis = str(answer.get("summary") or "").strip()
-        bet.risks = [str(r).strip() for r in answer.get("risks") or [] if str(r).strip()][:3]
+        bet.analysis = str(answer.get("why") or answer.get("summary") or "").strip()
+        bet.risks = [str(r).strip() for r in answer.get("risks") or [] if str(r).strip()][:2]
         bet.news = [str(n).strip() for n in answer.get("news_points") or [] if str(n).strip()][:3]
         return bet
 
@@ -79,7 +85,8 @@ the result) and the day's and last 30 days' totals.
 Write a short, honest review: what went right or wrong, whether the losses were bad luck (e.g. a 60% favourite
 losing) or bad picks, and whether complement bets helped or hurt. One day is a tiny sample: never conclude that the
 model works or fails from it, and never promise future results. Use ONLY the data given; never invent events.
-Reply with JSON: {"review": "3-4 sentences in pt-PT"}"""
+Plain pt-PT for a casual bettor reading on a phone, no jargon (no "edge", "Kelly", "ROI" explanations).
+Reply with JSON: {"review": "2-3 short sentences in pt-PT"}"""
 
 
 class PerformanceAnalyst:

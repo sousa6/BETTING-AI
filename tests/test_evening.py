@@ -9,7 +9,7 @@ from test_decisions import EVENTS, ScriptedLLM, analysis
 
 from betai.analyst import PerformanceAnalyst
 from betai.llm import LLMError
-from betai.report import EveningReport, ReportBuilder
+from betai.report import EveningReport, ReportBuilder, plain
 from betai.scores import EspnScores, FinalScore
 from betai.tracker import PickHistory, summarise
 
@@ -120,18 +120,18 @@ def test_evening_report_lists_each_bet_and_the_day_totals():
     history = PickHistory(picks)
     history._apply(picks[0], 2, 1)
     history._apply(picks[1], 0, 1)
-    text = "\n".join(ReportBuilder(bankroll=100).build_evening(evening(picks, "Dia positivo.")))
-    assert "🌙 Betting-AI · performance de 11/12/2026" in text
-    assert "✅ Arsenal - Chelsea · 2-1" in text and "stake 2,0% · +2,0% (+2,00 €)" in text
-    assert "❌ Fulham - Brentford · 0-1" in text and "-0,5% (-0,50 €) 🔸" in text
-    assert "⏳ Leeds - Everton · por terminar" in text
-    assert "📊 Dia: 1/2 ganhas · resultado +1,5% (+1,50 €) · ROI 60,0%" in text
-    assert "Com valor: +2,0% (+2,00 €) · de complemento 🔸: -0,5% (-0,50 €)" in text
-    assert "⏳ 1 por liquidar" in text and "🧠 Dia positivo." in text
+    text = plain("\n".join(ReportBuilder(bankroll=100).build_evening(evening(picks, "Dia positivo."))))
+    assert "🌙 Balanço do dia · 11/12/2026" in text
+    assert "✅ Arsenal 2-1 Chelsea\n      1 · odd 2,00 · +2,0% (+2,00 €)" in text
+    assert "❌ Fulham 0-1 Brentford\n      X · odd 3,50 · -0,5% (-0,50 €) 🔸" in text
+    assert "⏳ Leeds – Everton\n      2 · odd 2,00 · por terminar" in text
+    assert "📊 Dia: 1 de 2 ganhas · +1,5% (+1,50 €)" in text
+    assert "Com valor +2,0% (+2,00 €) · Complemento 🔸 -0,5% (-0,50 €)" in text
+    assert "⏳ 1 por terminar" in text and "💬 Dia positivo." in text
 
 
 def test_evening_report_without_bets():
-    text = "\n".join(ReportBuilder().build_evening(evening([])))
+    text = plain("\n".join(ReportBuilder().build_evening(evening([]))))
     assert "Hoje não houve jogos com apostas sugeridas." in text
 
 
@@ -155,7 +155,7 @@ def test_evening_runs_once_after_the_morning_report(tmp_path):
     assert daily.run(datetime(2026, 12, 11, 9, 5, tzinfo=UTC)) is True
     assert daily.run(datetime(2026, 12, 11, 23, 0, tzinfo=UTC)) is False  # antes das 23:30
     assert daily.run(night) is True
-    assert "🌙 Betting-AI · performance de 11/12/2026" in notifier.sent[-1][0]
+    assert "Balanço do dia · 11/12/2026" in notifier.sent[-1][0]
     assert store.meta["last_evening"] == "2026-12-11"
     assert daily.run(night + timedelta(minutes=10)) is False and len(notifier.sent) == 2
     assert daily.run(night, mode="evening", force=True) is True
@@ -182,7 +182,7 @@ def test_evening_shows_the_games_played_today_whatever_report_suggested_them(tmp
     store.picks += [yesterday_report, today_report_tomorrow]
     assert daily.run(datetime(2026, 12, 12, 23, 40, tzinfo=UTC)) is True  # sem relatório hoje, mas há jogos
     text = "\n".join(notifier.sent[-1])
-    assert "Levante - Alaves" in text and "Lyon - Nice" not in text
+    assert "Levante – Alaves" in text and "Lyon" not in text
 
 
 def test_played_on_uses_the_local_date():

@@ -1,24 +1,31 @@
-"""Relatório diário em texto (pt-PT) para o Telegram."""
+"""Mensagens do Telegram (pt-PT, HTML): relatório da manhã e balanço da noite.
+
+Pensadas para ler no telemóvel: o essencial de cada aposta em destaque (jogo, aposta, odd, stake), sempre um
+"Porquê" em linguagem simples e os pormenores técnicos fora da mensagem. O texto que vem de fora (nomes, análise do
+LLM) é escapado, porque a mensagem usa a formatação HTML do Telegram.
+"""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
+from html import escape
 from zoneinfo import ZoneInfo
 
 from .tracker import Performance
 from .value import ValueBet
 
-RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
-
 KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
-VERDICT_LABELS = {"confirm": "✅ confirmada pela análise", "caution": "⚠️ cautela: stake reduzida a metade"}
+FORM_DOTS = {"V": "🟢", "E": "🟡", "D": "🔴"}
+RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
+SEPARATOR = "──────────"
 TELEGRAM_LIMIT = 4096
 
 
 @dataclass
 class DayReport:
-    """Tudo o que entra no relatório do dia.
+    """Tudo o que entra no relatório da manhã.
 
     Attributes:
         day: Dia do relatório.
@@ -41,24 +48,9 @@ class DayReport:
     overall: Performance | None = None
 
 
-def _pct(value: float, digits: int = 1) -> str:
-    """Percentagem em formato português ("2,5%")."""
-    return f"{100 * value:.{digits}f}%".replace(".", ",")
-
-
-def _eur(value: float) -> str:
-    """Euros em formato português ("2,50 €")."""
-    return f"{value:.2f} €".replace(".", ",")
-
-
-def _odds(value: float) -> str:
-    """Odd com vírgula ("2,50")."""
-    return f"{value:.2f}".replace(".", ",")
-
-
 @dataclass
 class EveningReport:
-    """Performance das apostas sugeridas num dia.
+    """Balanço das apostas dos jogos jogados num dia.
 
     Attributes:
         day: Dia.
@@ -81,8 +73,33 @@ class EveningReport:
     review: str = ""
 
 
+def _pct(value: float, digits: int = 1) -> str:
+    """Percentagem em formato português ("2,5%")."""
+    return f"{100 * value:.{digits}f}%".replace(".", ",")
+
+
+def _eur(value: float) -> str:
+    """Euros em formato português ("2,50 €")."""
+    return f"{value:.2f} €".replace(".", ",")
+
+
+def _odds(value: float) -> str:
+    """Odd com vírgula ("2,50")."""
+    return f"{value:.2f}".replace(".", ",")
+
+
+def form_dots(form: str) -> str:
+    """Forma em bolinhas: V → 🟢, E → 🟡, D → 🔴 (do jogo mais antigo para o mais recente)."""
+    return "".join(FORM_DOTS.get(letter, "") for letter in form)
+
+
+def plain(text: str) -> str:
+    """Texto sem as etiquetas HTML (para a consola)."""
+    return re.sub(r"</?(b|i)>", "", text).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+
+
 class ReportBuilder:
-    """Monta as mensagens do relatório."""
+    """Monta as mensagens do relatório da manhã e do balanço da noite."""
 
     def __init__(self, timezone: str = "Europe/Lisbon", bankroll: float | None = None) -> None:
         """Cria o construtor.
@@ -94,114 +111,139 @@ class ReportBuilder:
         self.tz = ZoneInfo(timezone)
         self.bankroll = bankroll
 
-    def stake_text(self, stake: float) -> str:
-        """Stake em percentagem e, se houver banca, em euros."""
-        return _pct(stake) + (f" da banca ({_eur(stake * self.bankroll)})" if self.bankroll else " da banca")
+    # ------------------------------------------------------------ partes comuns
 
-    def bet_block(self, number: int, bet: ValueBet) -> str:
-        """Bloco de uma aposta."""
+    def signed(self, fraction: float) -> str:
+        """Resultado com sinal: "+1,2% (+1,20 €)" ou "-0,5% (-0,50 €)"."""
+        sign = "+" if fraction >= 0 else ""
+        euros = f" ({sign}{_eur(fraction * self.bankroll)})" if self.bankroll else ""
+        return f"{sign}{_pct(fraction)}{euros}"
+
+    def when(self, bet: ValueBet, day: date) -> str:
+        """Hora do jogo em linguagem simples: "hoje às 19:30", "amanhã às 13:00" ou "13/12 às 15:00"."""
         kickoff = bet.event.kickoff.astimezone(self.tz)
-        lines = [
-            f"{KEYCAPS[number] if number < len(KEYCAPS) else f'{number + 1}.'} {bet.league} · {kickoff:%d/%m %H:%M}",
-            f"⚽ {bet.event.home} – {bet.event.away}",
-            f"👉 {bet.selection_label} @ {_odds(bet.odds)} ({bet.event.bookmaker})",
-            f"📊 Probabilidade {_pct(bet.probability, 0)} (modelo {_pct(bet.model_probability, 0)} · "
-            f"mercado {_pct(bet.market_probability, 0)}) · valor esperado {'+' if bet.edge >= 0 else ''}"
-            f"{_pct(bet.edge)}",
-            f"💰 Stake: {self.stake_text(bet.stake)}",
-        ]
-        if bet.filler:
-            lines.insert(1, "🔸 Aposta de complemento (para o mínimo diário): sem o valor mínimo, stake reduzida")
-        home, away = bet.context.get("home_team"), bet.context.get("away_team")
-        if home and away:
-            lines.append(f"📈 Forma: {bet.event.home} {home['form_last_6']} ({home['record_home']} em casa) · "
-                         f"{bet.event.away} {away['form_last_6']} ({away['record_away']} fora)")
-            lines.append(f"🥅 Golos/jogo: {bet.event.home} "
-                         f"{home['goals_for_per_game']}-{home['goals_against_per_game']} · {bet.event.away} "
-                         f"{away['goals_for_per_game']}-{away['goals_against_per_game']} · "
-                         f"+2,5: {home['over25_pct']}% / {away['over25_pct']}%")
-        if bet.context.get("head_to_head"):
-            lines.append("🔁 Últimos confrontos: " + " | ".join(bet.context["head_to_head"][:3]))
-        lines += [f"📰 {n}" for n in bet.news]
-        if bet.analysis:
-            lines.append(f"🧠 {bet.analysis}")
-        lines += [f"⚠️ {r}" for r in bet.risks]
-        if bet.verdict in VERDICT_LABELS:
-            lines.append(VERDICT_LABELS[bet.verdict])
-        lines.append(bet.event.url)
-        return "\n".join(lines)
+        delta = (kickoff.date() - day).days
+        label = "hoje" if delta == 0 else "amanhã" if delta == 1 else f"{kickoff:%d/%m}"
+        return f"{label} às {kickoff:%H:%M}"
 
-    def performance_text(self, label: str, perf: Performance | None) -> str:
-        """Linha do desempenho (vazia se ainda não houver apostas liquidadas)."""
+    def performance_line(self, label: str, perf: Performance | None) -> str:
+        """Linha do acumulado (vazia se ainda não houver apostas liquidadas)."""
         if not perf or not perf.settled:
             return ""
-        roi = f" · ROI {_pct(perf.roi)}" if perf.roi is not None else ""
-        profit = _pct(perf.profit) if perf.profit < 0 else f"+{_pct(perf.profit)}"
-        euros = f" ({_eur(perf.profit * self.bankroll)})" if self.bankroll else ""
-        return f"{label}: {perf.won}/{perf.settled} ganhas · resultado {profit} da banca{euros}{roi}"
+        return f"📒 {label}: {perf.won} de {perf.settled} ganhas · {self.signed(perf.profit)}"
+
+    # ------------------------------------------------------------ manhã
+
+    @staticmethod
+    def explain(bet: ValueBet) -> str:
+        """Explicação escrita pelo código, quando o LLM não deu nenhuma (nunca há aposta sem porquê)."""
+        parts = []
+        home, away = bet.context.get("home_team"), bet.context.get("away_team")
+        if bet.selection in ("1", "2") and home and away:
+            team, name = (home, bet.event.home) if bet.selection == "1" else (away, bet.event.away)
+            wins, games = team["form_last_6"].count("V"), len(team["form_last_6"])
+            goals = str(team["goals_for_per_game"]).replace(".", ",")
+            parts.append(f"{name} ganhou {wins} dos últimos {games} jogos e marca {goals} golos por jogo.")
+        elif bet.selection == "X" and home and away and "position" in home and "position" in away:
+            gap = abs(home["position"] - away["position"])
+            parts.append(f"Equipas equilibradas: estão separadas por {gap} lugar{'es' if gap != 1 else ''} na tabela.")
+        parts.append(f"Estimamos {_pct(bet.probability, 0)} de hipóteses e a odd paga como se fossem "
+                     f"{_pct(1 / bet.odds, 0)}.")
+        if bet.filler:
+            parts.append("É uma aposta de complemento: a melhor opção que sobrou num dia com poucas apostas de valor.")
+        return " ".join(parts)
+
+    def bet_block(self, number: int, bet: ValueBet, day: date) -> str:
+        """Bloco de uma aposta."""
+        icon = KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}."
+        value = f"{'+' if bet.edge >= 0 else ''}{_pct(bet.edge)}"
+        lines = [
+            f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b>",
+            f"🏆 {escape(bet.league)} · {self.when(bet, day)}",
+            "",
+            f"🎯 <b>{escape(bet.selection_label)} · odd {_odds(bet.odds)}</b>",
+            f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
+            + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""),
+            f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}",
+        ]
+        if bet.filler:
+            lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>")
+        elif bet.verdict == "caution":
+            lines.append("🟠 <i>Com dúvidas: stake reduzida a metade</i>")
+        lines += ["", f"💡 <b>Porquê:</b> {escape(bet.analysis or self.explain(bet))}"]
+        if bet.risks:
+            lines.append(f"⚠️ {escape(' · '.join(bet.risks))}")
+        home, away = bet.context.get("home_team"), bet.context.get("away_team")
+        if home and away:
+            lines.append(f"📊 Forma: {escape(bet.event.home)} {form_dots(home['form_last_6'])} · "
+                         f"{escape(bet.event.away)} {form_dots(away['form_last_6'])}")
+        return "\n".join(lines)
 
     def build(self, report: DayReport) -> list[str]:
-        """Mensagens do relatório (divididas para caberem no limite do Telegram)."""
-        exposure = sum(b.stake for b in report.bets)
-        fillers = sum(b.filler for b in report.bets)
-        head = [f"🎯 Betting-AI · análises de {report.day:%d/%m/%Y}",
-                f"{report.matches_analysed} jogos analisados · {report.candidates} com valor · "
-                f"{len(report.bets)} apostas sugeridas" + (f" ({fillers} de complemento)" if fillers else "")]
+        """Mensagens do relatório da manhã (divididas para caberem no limite do Telegram)."""
+        total = sum(b.stake for b in report.bets)
+        head = [f"🎯 <b>Apostas do dia · {report.day:%d/%m/%Y}</b>"]
         if report.bets:
-            head.append(f"Exposição total: {self.stake_text(exposure)}")
+            count = len(report.bets)
+            euros = f" ({_eur(total * self.bankroll)})" if self.bankroll else ""
+            head.append(f"{count} aposta{'s' if count != 1 else ''} · total {_pct(total)} da banca{euros}")
         elif not report.matches_analysed:
-            head.append("❌ Não foi possível obter odds de nenhum jogo hoje: não há apostas (ver avisos no fim).")
+            head.append("❌ Não foi possível obter odds de nenhum jogo hoje: sem apostas (ver avisos no fim).")
         else:
-            head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos (odds e modelo vs mercado).")
-        blocks = ["\n".join(head)] + [self.bet_block(i, b) for i, b in enumerate(report.bets)]
+            head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos: hoje não há apostas.")
+        head.append(f"<i>{report.matches_analysed} jogos analisados nas próximas 24 h</i>")
+        blocks = ["\n".join(head)]
+        for i, bet in enumerate(report.bets):
+            blocks += [SEPARATOR, self.bet_block(i, bet, report.day)]
         footer = []
         if report.avoided:
-            footer.append("🚫 Retiradas pela análise de notícias:\n" + "\n".join(f"• {a}" for a in report.avoided))
-        perf = [t for t in (self.performance_text("📒 Últimos 30 dias", report.recent),
-                            self.performance_text("📒 Desde o início", report.overall)) if t]
-        pending = report.overall.pending if report.overall else 0
-        if perf or pending:
-            footer.append("\n".join(perf + ([f"⏳ {pending} apostas por liquidar"] if pending else [])))
+            footer.append("🚫 <b>Ficaram de fora pelas notícias:</b>\n"
+                          + "\n".join(f"• {escape(a)}" for a in report.avoided))
+        record = [t for t in (self.performance_line("Últimos 30 dias", report.recent),
+                              self.performance_line("Desde o início", report.overall)) if t]
+        if record:
+            footer.append("\n".join(record))
         if report.skipped:
-            footer.append("ℹ️ " + "\n• ".join(["Avisos:", *report.skipped]))
-        footer.append("Valores estimados, não garantias. Aposta só o que podes perder.")
-        blocks.append("\n\n".join(footer))
+            footer.append("ℹ️ <i>" + escape("; ".join(report.skipped)) + "</i>")
+        footer.append("<i>Estimativas, não garantias. Aposta só o que podes perder.</i>")
+        blocks += [SEPARATOR, "\n\n".join(footer)]
         return self._split(blocks)
 
-    def _signed(self, value: float) -> str:
-        """Resultado em % da banca com sinal e, se houver banca, em euros ("+1,2% (+1,20 €)")."""
-        sign = "+" if value >= 0 else ""
-        euros = f" ({sign}{_eur(value * self.bankroll)})" if self.bankroll else ""
-        return f"{sign}{_pct(value)}{euros}"
+    # ------------------------------------------------------------ noite
+
+    def pick_line(self, pick: dict) -> str:
+        """Linha de uma aposta no balanço: resultado do jogo, aposta e lucro."""
+        home, _, away = pick["match"].partition(" - ")
+        home, away = pick.get("event_home", home), pick.get("event_away", away)
+        icon = RESULT_ICONS.get(pick["status"], "⏳")
+        game = (f"{escape(home)} {pick['score']} {escape(away)}" if pick.get("score")
+                else f"{escape(home)} – {escape(away)}")
+        outcome = self.signed(pick["profit"]) if pick["status"] != "pending" else "por terminar"
+        tag = " 🔸" if pick.get("filler") else ""
+        label = escape(pick.get("selection_label", pick["selection"]))
+        return f"{icon} <b>{game}</b>\n      {label} · odd {_odds(pick['odds'])} · {outcome}{tag}"
 
     def build_evening(self, report: EveningReport) -> list[str]:
-        """Mensagens da análise de performance do fim do dia."""
-        head = [f"🌙 Betting-AI · performance de {report.day:%d/%m/%Y}"]
+        """Mensagens do balanço da noite."""
+        head = f"🌙 <b>Balanço do dia · {report.day:%d/%m/%Y}</b>"
         if not report.picks:
-            head.append("Hoje não houve jogos com apostas sugeridas.")
-            return self._split(["\n".join(head)])
-        lines = []
-        for pick in report.picks:
-            icon = RESULT_ICONS.get(pick["status"], "⏳")
-            score = f" · {pick['score']}" if pick.get("score") else " · por terminar ou sem resultado ainda"
-            result = f" · {self._signed(pick['profit'])}" if pick["status"] != "pending" else ""
-            tag = " 🔸" if pick.get("filler") else ""
-            lines.append(f"{icon} {pick['match']}{score}\n    {pick.get('selection_label', pick['selection'])} @ "
-                         f"{_odds(pick['odds'])} · stake {_pct(pick['stake'])}{result}{tag}")
+            return self._split([f"{head}\nHoje não houve jogos com apostas sugeridas."])
         day = report.day_totals
-        summary = [f"📊 Dia: {day.won}/{day.settled} ganhas · resultado {self._signed(day.profit)}"
-                   + (f" · ROI {_pct(day.roi)}" if day.roi is not None else "")]
+        summary = [f"📊 <b>Dia: {day.won} de {day.settled} ganhas · {self.signed(day.profit)}</b>"
+                   if day.settled else "📊 <b>Dia: ainda sem resultados</b>"]
         if report.value_totals.settled and report.filler_totals.settled:
-            summary.append(f"   Com valor: {self._signed(report.value_totals.profit)} · "
-                           f"de complemento 🔸: {self._signed(report.filler_totals.profit)}")
+            summary.append(f"      Com valor {self.signed(report.value_totals.profit)} · "
+                           f"Complemento 🔸 {self.signed(report.filler_totals.profit)}")
         if day.pending:
-            summary.append(f"⏳ {day.pending} por liquidar: entram no balanço quando houver resultado")
-        summary += [t for t in (self.performance_text("📒 Últimos 30 dias", report.recent),
-                                self.performance_text("📒 Desde o início", report.overall)) if t]
-        blocks = ["\n".join(head), "\n".join(lines), "\n".join(summary)]
+            summary.append(f"⏳ {day.pending} por terminar: entram no balanço quando houver resultado")
+        summary += [t for t in (self.performance_line("Últimos 30 dias", report.recent),
+                                self.performance_line("Desde o início", report.overall)) if t]
+        blocks = [head, "\n\n".join(self.pick_line(p) for p in report.picks), SEPARATOR, "\n".join(summary)]
         if report.review:
-            blocks.append(f"🧠 {report.review}")
+            blocks.append(f"💬 {escape(report.review)}")
         return self._split(blocks)
+
+    # ------------------------------------------------------------ envio
 
     @staticmethod
     def _split(blocks: list[str]) -> list[str]:
@@ -211,8 +253,8 @@ class ReportBuilder:
             candidate = f"{current}\n\n{block}" if current else block
             if len(candidate) > TELEGRAM_LIMIT and current:
                 messages.append(current)
-                candidate = block
-            current = candidate[:TELEGRAM_LIMIT]
+                candidate = "" if block == SEPARATOR else block
+            current = candidate
         if current:
             messages.append(current)
-        return messages
+        return [m[:TELEGRAM_LIMIT] for m in messages if m.strip()]

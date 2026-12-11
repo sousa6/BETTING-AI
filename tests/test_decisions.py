@@ -17,7 +17,7 @@ from betai.names import TeamMatcher, similarity, tokens
 from betai.news import NewsItem
 from betai.notifier import TelegramNotifier
 from betai.pipeline import DailyAnalysis
-from betai.report import DayReport, ReportBuilder
+from betai.report import DayReport, ReportBuilder, plain
 from betai.results import MatchResult
 from betai.tracker import PickHistory, StateStore
 from betai.value import ValueBet, ValueFinder, bookmaker_margin, fair_probabilities, kelly
@@ -205,24 +205,47 @@ def reviewed_bet() -> ValueBet:
 
 def test_report_with_bankroll():
     report = DayReport(date(2026, 12, 11), [reviewed_bet()], 12, 3, avoided=["X – Y (Empate): lesões"])
-    text = "\n".join(ReportBuilder(bankroll=200).build(report))
-    assert "🎯 Betting-AI · análises de 11/12/2026" in text and "12 jogos analisados · 3 com valor" in text
-    assert "👉 Vitória A @ 2,00 (Betclic)" in text and "valor esperado +8,1%" in text
-    assert "💰 Stake: 1,8% da banca (3,50 €)" in text
-    assert "VVEVVV (5V 1E 0D em casa)" in text and "🔁 Últimos confrontos: 01/03/2026 A 1-0 B" in text
-    assert "📰 Capitão volta" in text and "🧠 Forma muito superior." in text and "⚠️ Dérbi" in text
-    assert "11/12 19:05" in text  # 19:05 UTC = 19:05 em Lisboa no inverno
-    assert "🚫 Retiradas pela análise de notícias" in text and "Aposta só o que podes perder" in text
+    text = plain("\n".join(ReportBuilder(bankroll=200).build(report)))
+    assert "🎯 Apostas do dia · 11/12/2026" in text and "1 aposta · total 1,8% da banca (3,50 €)" in text
+    assert "12 jogos analisados nas próximas 24 h" in text
+    assert "1️⃣ A – FC Porto" in text and "🏆 Liga · hoje às 19:05" in text  # 19:05 UTC = Lisboa no inverno
+    assert "🎯 Vitória A · odd 2,00" in text and "💰 Stake: 1,8% da banca (3,50 €)" in text
+    assert "📈 Hipótese de ganhar 54% · valor esperado +8,1%" in text
+    assert "💡 Porquê: Forma muito superior." in text and "⚠️ Dérbi" in text
+    assert "📊 Forma: A 🟢🟢🟡🟢🟢🟢 · FC Porto 🔴🟡🟢🔴🔴🟡" in text
+    assert "🚫 Ficaram de fora pelas notícias:\n• X – Y (Empate): lesões" in text
+    assert "Aposta só o que podes perder" in text and "https://" not in text
 
 
 def test_report_without_bets_and_without_bankroll():
     from betai.tracker import Performance
     report = DayReport(date(2026, 12, 11), [], 20, 0, skipped=["La Liga: odds indisponíveis (Betclic)"],
                        recent=Performance(4, 3, 0.08, 0.02, 1), overall=Performance(4, 3, 0.08, 0.02, 1))
-    text = "\n".join(ReportBuilder().build(report))
-    assert "Nenhum jogo das próximas horas cumpre os critérios" in text and "Exposição" not in text
-    assert "📒 Últimos 30 dias: 3/4 ganhas · resultado +2,0% da banca · ROI 25,0%" in text
-    assert "⏳ 1 apostas por liquidar" in text and "La Liga: odds indisponíveis (Betclic)" in text
+    text = plain("\n".join(ReportBuilder().build(report)))
+    assert "Nenhum jogo das próximas horas cumpre os critérios" in text and "total" not in text
+    assert "📒 Últimos 30 dias: 3 de 4 ganhas · +2,0%" in text and "€" not in text
+    assert "La Liga: odds indisponíveis (Betclic)" in text
+
+
+def test_every_bet_has_a_why_even_without_the_llm():
+    for selection in ("1", "X", "2"):
+        b = reviewed_bet()
+        b.selection, b.analysis = selection, ""
+        text = plain(ReportBuilder().bet_block(0, b, date(2026, 12, 11)))
+        why = text.split("💡 Porquê: ")[1].split("\n")[0]
+        assert "Estimamos 54% de hipóteses e a odd paga como se fossem 50%." in why
+    b = reviewed_bet()
+    b.analysis, b.filler = "", True
+    text = plain(ReportBuilder().bet_block(0, b, date(2026, 12, 11)))
+    assert "A ganhou 5 dos últimos 6 jogos e marca 2,1 golos por jogo." in text
+    assert "aposta de complemento" in text and "🔸 Complemento" in text
+
+
+def test_report_escapes_html_from_names_and_the_llm():
+    b = reviewed_bet()
+    b.analysis = "Equipa <forte> & motivada"
+    text = ReportBuilder().bet_block(0, b, date(2026, 12, 11))
+    assert "Equipa &lt;forte&gt; &amp; motivada" in text and "<b>Porquê:</b>" in text
 
 
 def test_report_says_when_there_were_no_odds_at_all():
@@ -333,7 +356,7 @@ def test_daily_run_sends_once_records_picks_and_reports_problems(tmp_path):
     daily, notifier, news, store = analysis(tmp_path, EVENTS, fail=(3,))
     assert daily.run(NOW) is True
     text = "\n".join(notifier.sent[0])
-    assert "Vitória FC Porto" in text and "💰 Stake:" in text
+    assert "Vitória FC Porto" in text and "💰 Stake:" in text and "💡 <b>Porquê:</b>" in text
     assert "Premier League: odds indisponíveis (Betclic)" in text
     assert "sem dados para Clube Inexistente – Rio Ave FC" in text
     assert ("FC Porto", "CD Tondela", "pt-PT") in news.calls
@@ -348,7 +371,7 @@ def test_daily_run_avoided_bets_are_listed_not_suggested(tmp_path):
     daily, notifier, _, store = analysis(tmp_path, EVENTS, verdict="avoid")
     daily.run(NOW)
     text = "\n".join(notifier.sent[0])
-    assert "🚫 Retiradas pela análise de notícias" in text and "0 apostas sugeridas" in text
+    assert "Ficaram de fora pelas notícias" in text and "1️⃣" not in text
     assert store.picks == []
 
 
@@ -415,7 +438,7 @@ def test_daily_run_always_suggests_at_least_three_when_there_are_games(tmp_path)
     daily.run(NOW)
     text = "\n".join(notifier.sent[0])
     assert len(store.picks) >= 3
-    assert "🔸 Aposta de complemento" in text and "de complemento)" in text
+    assert "🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>" in text
     assert len(news.calls) >= 3  # as de complemento também passam pelas notícias e pela análise
 
 

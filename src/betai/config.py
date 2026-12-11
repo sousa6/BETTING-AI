@@ -84,6 +84,8 @@ class Settings:
     state_path: Path = Path("state/state.json")
     formations_path: Path = Path("state/formations.json")
     formations_budget: int = 600
+    odds_cache_path: Path = Path("state/odds_cache.json")
+    odds_api_low_credits: int = 60
     telegram_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
@@ -147,6 +149,8 @@ def load_settings(root: Path) -> Settings:
         state_path=root / str(raw.get("state_path", "state/state.json")),
         formations_path=root / str(raw.get("formations_path", "state/formations.json")),
         formations_budget=int(raw.get("formations_budget", 600)),
+        odds_cache_path=root / str(raw.get("odds_cache_path", "state/odds_cache.json")),
+        odds_api_low_credits=int(raw.get("odds_api_low_credits", 60)),
         telegram_token=env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),

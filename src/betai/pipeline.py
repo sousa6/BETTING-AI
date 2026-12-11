@@ -73,7 +73,7 @@ class DailyAnalysis:
         self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur)
 
     def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None,
-            day: date | None = None) -> bool:
+            day: date | None = None, morning: bool = True) -> bool:
         """Corre o que for devido agora: o relatório da manhã, a performance da noite ou nada.
 
         Args:
@@ -83,6 +83,8 @@ class DailyAnalysis:
             mode: "morning" ou "evening" para escolher; None = conforme a hora.
             day: Relatório para os jogos desse dia (ex.: amanhã), em vez das próximas horas; conta como o relatório
                 desse dia, para a corrida automática da manhã não o repetir.
+            morning: False = sem relatório da manhã automático (mode None antes da hora da noite não faz nada): o
+                relatório corre à mão, e o GitHub só envia o balanço da noite.
 
         Returns:
             True se foi enviada alguma mensagem.
@@ -96,6 +98,9 @@ class DailyAnalysis:
             return self._morning(now, local, force, persist, day)
         if mode == "evening" or (mode is None and evening):
             return self._evening(now, today, force, persist)
+        if mode is None and not morning:
+            log.info("Relatório da manhã automático desligado (--no-morning): corre à mão")
+            return False
         return self._morning(now, local, force, persist)
 
     def _evening(self, now: datetime, today: date, force: bool, persist: bool) -> bool:
@@ -179,6 +184,10 @@ class DailyAnalysis:
             analysed += scan.analysed
             warnings += scan.warnings
             all_results += scan.results
+        if self.reference and (left := self.reference.remaining) is not None \
+                and left < self.settings.odds_api_low_credits:
+            warnings.append(f"The Odds API: restam {left} créditos este mês (cada relatório gasta 2 por liga com "
+                            "jogos)")
         settled = self.history.settle(all_results)
         log.info("CLV juntado a %d apostas", self.history.add_closing(all_results))
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
@@ -225,7 +234,7 @@ class DailyAnalysis:
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
         tactics = self._tactics(league, fitted)
         events, warnings = self._events(league, window)
-        lines = self._reference_lines(league, window, warnings)
+        lines = self._reference_lines(league, window, warnings) if events else []  # sem jogos, não gasta créditos
         names = self._names(league, events, lines, fitted)
         implied = ImpliedGoals(fitted.rho, fitted.half_time_share, fitted.max_goals)
         best: dict[tuple[str, str], ValueBet] = {}
@@ -309,7 +318,7 @@ class DailyAnalysis:
         if not self.reference or not league.odds_api_sport:
             return []
         start, end = window
-        lines = [line for line in self.reference.fetch(league.odds_api_sport)
+        lines = [line for line in self.reference.fetch(league.odds_api_sport, start)
                  if start - timedelta(hours=6) <= line.kickoff <= end + timedelta(hours=6)]
         if not lines:
             warnings.append(f"{league.name}: sem odds da Pinnacle (valor estimado pelo modelo)")

@@ -57,8 +57,9 @@ def test_pinnacle_parse_devigs_result_and_totals_and_skips_incomplete_games():
 
 
 class FakeResponse:
-    def __init__(self, status, payload):
-        self.status_code, self.payload, self.headers, self.text = status, payload, {}, "erro"
+    def __init__(self, status, payload, remaining=""):
+        self.status_code, self.payload, self.text = status, payload, "erro"
+        self.headers = {"x-requests-remaining": remaining} if remaining else {}
 
     def json(self):
         return self.payload
@@ -79,6 +80,26 @@ def test_pinnacle_fetch_asks_only_pinnacle_and_never_raises():
     url, params = session.calls[0]
     assert "soccer_epl" in url and params["bookmakers"] == "pinnacle" and params["markets"] == "h2h,totals"
     assert PinnacleOdds(FakeSession(FakeResponse(401, {})), "k").fetch("soccer_epl") == []
+
+
+def test_pinnacle_answers_are_cached_for_two_hours_and_credits_are_tracked(tmp_path):
+    session = FakeSession(FakeResponse(200, [odds_api_event()], remaining="438"))
+    source = PinnacleOdds(session, "k", tmp_path / "odds_cache.json")
+    assert len(source.fetch("soccer_epl", NOW)) == 1 and source.remaining == 438
+    again = PinnacleOdds(session, "k", tmp_path / "odds_cache.json")  # outra corrida, pouco depois
+    assert len(again.fetch("soccer_epl", NOW + timedelta(minutes=90))) == 1 and len(session.calls) == 1
+    assert again.remaining is None  # não houve pedido
+    again.fetch("soccer_epl", NOW + timedelta(hours=3))  # já velha: pede outra vez
+    assert len(session.calls) == 2
+    again.fetch("soccer_italy_serie_a", NOW + timedelta(hours=3))  # outra liga: pede
+    assert len(session.calls) == 3
+
+
+def test_a_broken_cache_file_is_ignored(tmp_path):
+    cache = tmp_path / "odds_cache.json"
+    cache.write_text("{não é json", encoding="utf-8")
+    session = FakeSession(FakeResponse(200, [odds_api_event()]))
+    assert len(PinnacleOdds(session, "k", cache).fetch("soccer_epl", NOW)) == 1 and len(session.calls) == 1
 
 
 def sharp_line(result=(0.45, 0.28, 0.27), totals=None) -> SharpLine:
@@ -168,10 +189,10 @@ class Book:
 
 
 class FakeReference:
-    def __init__(self, lines):
-        self.lines, self.calls = lines, []
+    def __init__(self, lines, remaining=400):
+        self.lines, self.calls, self.remaining = lines, [], remaining
 
-    def fetch(self, sport):
+    def fetch(self, sport, now=None):
         self.calls.append(sport)
         return self.lines.get(sport, [])
 
@@ -181,7 +202,7 @@ def named(bookmaker: str, home: str, away: str, odds) -> OddsEvent:
     return OddsEvent(bookmaker, base.kickoff, home, away, base.odds, f"https://{bookmaker.lower()}.pt/{home}")
 
 
-def multi_analysis(tmp_path, books, lines):
+def multi_analysis(tmp_path, books, lines, remaining=400):
     league = League("Liga Portugal", "P1", 32, "pt-PT", odds_api_sport="soccer_portugal_primeira_liga")
     settings = Settings(leagues=(league,), model=ModelSettings(), stake=StakeSettings(min_edge=0.02, min_picks=0),
                         bankroll_eur=100, state_path=tmp_path / "state.json")
@@ -191,7 +212,7 @@ def multi_analysis(tmp_path, books, lines):
     daily = DailyAnalysis(settings, FakeResults(season("P1", "Porto", "Tondela", ["Braga", "Rio Ave"])), books,
                           TeamMatcher(store.team_names, ScriptedLLM({"mapping": {}})), PoissonModel(),
                           ValueFinder(settings.stake), FakeNews(), BetAnalyst(llm), notifier, store,
-                          reference=FakeReference(lines))
+                          reference=FakeReference(lines, remaining))
     return daily, notifier, store
 
 
@@ -219,6 +240,26 @@ def test_same_team_with_different_names_in_each_source_is_one_game(tmp_path):
     assert "sem dados" not in text and "1 jogos analisados" in text
 
 
+def test_reference_is_not_asked_for_leagues_without_games_and_low_credits_are_flagged(tmp_path):
+    books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
+    line = SharpLine(NOW + timedelta(hours=10), "Porto", "Tondela", {"1": 0.5, "X": 0.27, "2": 0.23})
+    daily, notifier, _ = multi_analysis(tmp_path, books, {"soccer_portugal_primeira_liga": [line]}, remaining=35)
+    daily.run(NOW)
+    assert daily.reference.calls == ["soccer_portugal_primeira_liga"]
+    assert "The Odds API: restam 35 créditos" in plain("\n".join(notifier.sent[0]))
+    empty, _, _ = multi_analysis(tmp_path / "vazio", [Book("Betclic", {})], {})
+    empty.run(NOW)
+    assert empty.reference.calls == []  # sem jogos, não gasta créditos
+
+
+def test_without_the_automatic_morning_report_only_the_evening_runs(tmp_path):
+    books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
+    daily, notifier, store = multi_analysis(tmp_path, books, {})
+    assert daily.run(NOW, morning=False) is False and notifier.sent == [] and daily.reference.calls == []
+    assert daily.run(NOW, morning=False, mode="morning") is True  # pedido à mão
+    assert daily.run(NOW + timedelta(days=1), morning=False, day=(NOW + timedelta(days=2)).date()) is True
+
+
 def test_league_without_pinnacle_prices_is_flagged(tmp_path):
     books = [Book("Betclic", {32: [named("Betclic", "FC Porto", "CD Tondela", (2.4, 3.6, 4.6))]})]
     daily, notifier, _ = multi_analysis(tmp_path, books, {})
@@ -229,13 +270,16 @@ def test_league_without_pinnacle_prices_is_flagged(tmp_path):
 
 # ---------- CLV ----------
 
-def test_closing_odds_are_read_from_the_csv():
-    header = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,PSCH,PSCD,PSCA,PC>2.5,PC<2.5\n"
-    rows = parse_results(header + "P1,13/12/2026,Porto,Tondela,2,0,1.50,4.20,7.00,1.90,1.98\n"
-                         "P1,13/12/2026,Braga,Rio Ave,1,1,,,,,\n", "P1")
+def test_closing_odds_are_read_from_the_csv_pinnacle_first_then_betfair():
+    header = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,PSCH,PSCD,PSCA,PC>2.5,PC<2.5,BFECH,BFECD,BFECA,BFEC>2.5,BFEC<2.5\n"
+    rows = parse_results(header + "P1,13/12/2026,Porto,Tondela,2,0,1.50,4.20,7.00,1.90,1.98,1.6,4.5,7.5,2.0,2.0\n"
+                         "P1,13/12/2026,Braga,Rio Ave,1,1,,,,,,2.10,3.50,3.90,1.95,2.05\n"
+                         "P1,13/12/2026,Arouca,Nacional,0,0,,,,,,,,,,\n", "P1")
     assert set(rows[0].closing) == {"1x2", "totals"}
     assert sum(rows[0].closing["1x2"].values()) == pytest.approx(1.0)
-    assert rows[1].closing == {}
+    assert rows[0].closing["totals"]["O2.5"] > 0.5  # Pinnacle (1,90), não a Betfair (2,0)
+    assert rows[1].closing["1x2"]["1"] == pytest.approx(devig_power({"1": 2.1, "X": 3.5, "2": 3.9})["1"])
+    assert rows[2].closing == {}
 
 
 def test_clv_is_added_once_per_pick_and_averaged():

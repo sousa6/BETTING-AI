@@ -1,8 +1,10 @@
 name: Betting-AI
 
 # Acordado pelo cron-job.org (workflow_dispatch). O schedule do GitHub atrasa ou salta corridas: fica só como rede
-# de segurança. O código envia o relatório da manhã e a performance da noite uma vez por dia cada, na primeira
-# execução a partir de report_hour e de evening_report_time.
+# de segurança. Aqui só sai o balanço da noite (uma vez por dia, na primeira execução a partir de
+# evening_report_time): o relatório das apostas corre à mão no computador (--day tomorrow), que lê a Betclic e a
+# Betano diretamente, e as corridas automáticas não gastam créditos da The Odds API. Para o pedir aqui na mesma, usa
+# "Run workflow" com mode morning ou tomorrow.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +14,6 @@ on:
         type: choice
         options: [auto, morning, evening, tomorrow]
   schedule:
-    - cron: "15 9,11,14 * * *"   # relatório da manhã
     - cron: "40 22,23 * * *"     # performance da noite (23:40 em Lisboa, no inverno e no verão)
 
 concurrency:
@@ -40,7 +41,7 @@ jobs:
             morning) python -m betai.main --morning ;;
             evening) python -m betai.main --evening ;;
             tomorrow) python -m betai.main --day tomorrow ;;
-            *) python -m betai.main ;;
+            *) python -m betai.main --no-morning ;;
           esac
         env:
           MODE: ${{ inputs.mode }}

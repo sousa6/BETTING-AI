@@ -3,7 +3,8 @@
 O histórico serve para medir, com dados, se as sugestões dão lucro: cada aposta fica registada com a odd e a stake
 e é liquidada quando o resultado aparece nos dados (o football-data atualiza 2 a 3 vezes por semana).
 
-CLV (closing line value): quanto a odd apanhada vale contra a probabilidade de fecho da Pinnacle (sem margem),
+CLV (closing line value): quanto a odd apanhada vale contra a probabilidade de fecho de referência (Pinnacle ou
+Betfair Exchange, sem margem; ver results.CLOSING_SOURCES),
     CLV = odd × probabilidade de fecho − 1
 É o melhor sinal precoce de que se está a ganhar à casa: o lucro precisa de milhares de apostas para deixar de ser
 sorte; um CLV médio positivo vê-se em dezenas.
@@ -156,7 +157,7 @@ class PickHistory:
         return settled
 
     def add_closing(self, results: list[MatchResult]) -> int:
-        """Junta o CLV às apostas que ainda não o têm, com as odds de fecho da Pinnacle dos resultados.
+        """Junta o CLV às apostas que ainda não o têm, com as odds de fecho de referência dos resultados.
 
         Só para o resultado final e a linha de 2,5 golos (as que o football-data traz). Devolve quantas mudaram.
         """

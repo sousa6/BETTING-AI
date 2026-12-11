@@ -13,10 +13,12 @@ reproduzir esses preços, e lê-se a probabilidade na matriz de resultados que d
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import requests
 
@@ -49,21 +51,68 @@ class SharpLine:
 class PinnacleOdds:
     """Odds da Pinnacle pela The Odds API (região EU): resultado final e linha principal de golos.
 
-    Custo: 1 crédito por mercado e por liga em cada pedido (2 por liga). Nunca lança exceção: sem resposta, a liga
-    fica sem referência e o relatório avisa.
+    Custo: 1 crédito por mercado e por liga em cada pedido (2 por liga). Para poupar créditos, cada resposta fica
+    guardada em disco durante `max_age` (uma segunda corrida pouco depois não paga outra vez) e `remaining` diz
+    quantos créditos sobram depois do último pedido. Nunca lança exceção: sem resposta, a liga fica sem referência
+    e o relatório avisa.
     """
 
     URL = "https://api.the-odds-api.com/v4/sports/{sport}/odds"
     BOOKMAKER = "pinnacle"
     DRAW = "Draw"
 
-    def __init__(self, session: requests.Session, api_key: str) -> None:
-        """Cria a fonte com a sessão HTTP partilhada e a chave (nunca vai para o log)."""
+    def __init__(self, session: requests.Session, api_key: str, cache_path: Path | None = None,
+                 max_age: timedelta = timedelta(hours=2)) -> None:
+        """Cria a fonte.
+
+        Args:
+            session: Sessão HTTP partilhada.
+            api_key: Chave da The Odds API (nunca vai para o log).
+            cache_path: Ficheiro das respostas guardadas (None = sem cache).
+            max_age: Idade máxima de uma resposta guardada.
+        """
         self.session = session
         self.api_key = api_key
+        self.cache_path = cache_path
+        self.max_age = max_age
+        self.remaining: int | None = None
 
-    def fetch(self, sport: str) -> list[SharpLine]:
-        """Preços justos dos próximos jogos da liga (lista vazia se falhar)."""
+    def _cache(self) -> dict:
+        """Respostas guardadas ({desporto: {"fetched": ISO, "events": [...]}}); vazio se não houver ou falhar."""
+        if not self.cache_path or not self.cache_path.exists():
+            return {}
+        try:
+            return json.loads(self.cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _cached(self, sport: str, now: datetime) -> list[dict] | None:
+        """Resposta guardada da liga, se ainda for recente."""
+        entry = self._cache().get(sport)
+        try:
+            fresh = now - datetime.fromisoformat(entry["fetched"]) <= self.max_age if entry else False
+        except (KeyError, TypeError, ValueError):
+            fresh = False
+        return entry["events"] if fresh else None
+
+    def _store(self, sport: str, events: list[dict], now: datetime) -> None:
+        """Guarda a resposta da liga (sem guardar nada se o ficheiro não puder ser escrito)."""
+        if not self.cache_path:
+            return
+        cache = self._cache()
+        cache[sport] = {"fetched": now.isoformat(), "events": events}
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self.cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            log.warning("Pinnacle: não foi possível guardar a cache (%s)", exc)
+
+    def fetch(self, sport: str, now: datetime | None = None) -> list[SharpLine]:
+        """Preços justos dos próximos jogos da liga (da cache se forem recentes; lista vazia se falhar)."""
+        now = now or datetime.now(UTC)
+        if (cached := self._cached(sport, now)) is not None:
+            log.info("Pinnacle %s: da cache (sem gastar créditos)", sport)
+            return self.parse(cached)
         params = {"apiKey": self.api_key, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal",
                   "bookmakers": self.BOOKMAKER}
         try:
@@ -74,8 +123,12 @@ class PinnacleOdds:
         if response.status_code != 200:
             log.warning("Pinnacle: %s recusado (%s) %s", sport, response.status_code, response.text[:150])
             return []
-        log.info("Pinnacle %s: %s créditos restantes", sport, response.headers.get("x-requests-remaining", "?"))
-        return self.parse(response.json())
+        remaining = response.headers.get("x-requests-remaining", "")
+        self.remaining = int(float(remaining)) if remaining.replace(".", "", 1).isdigit() else self.remaining
+        log.info("Pinnacle %s: %s créditos restantes", sport, remaining or "?")
+        events = response.json()
+        self._store(sport, events, now)
+        return self.parse(events)
 
     def parse(self, events: list[dict]) -> list[SharpLine]:
         """Jogos com o resultado final da Pinnacle (e a linha de golos, se houver)."""

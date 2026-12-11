@@ -44,7 +44,9 @@ valor são normais.
 
 ### CLV: saber cedo se estamos a ganhar à casa
 Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
-da Pinnacle (resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O lucro precisa
+(resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O football-data deixou de
+publicar a Pinnacle a meio de 2025/26; usa-se a Betfair Exchange, tão certeira ao fecho como a Pinnacle (log loss
+0,9535 contra 0,9539 em 3 106 jogos com as duas) e grátis. O lucro precisa
 de milhares de apostas para deixar de ser sorte; um CLV médio positivo vê-se em dezenas. Aparece no acumulado do
 relatório ("CLV +1,2%").
 
@@ -66,8 +68,9 @@ nos golos o modelo é um pouco pior do que o mercado. A Betclic cobra margens mu
 apostas com valor continua a vir do 1X2.
 
 ### Correr à mão
+O relatório das apostas corre à mão no computador (no GitHub só sai o balanço da noite):
 `PYTHONPATH=src .venv/bin/python -m betai.main --day tomorrow` analisa os jogos de amanhã e envia para o bot
-(`--dry-run` só mostra). Os mercados da página de cada jogo só se leem fora do GitHub (a Betclic recusa os
+(`--dry-run` só mostra; `--morning` faz o das próximas 24 h). Os mercados da página de cada jogo só se leem fora do GitHub (a Betclic recusa os
 servidores do GitHub; lá só há o 1X2 da The Odds API). Um jogo já sugerido não volta a entrar, e as apostas já
 sugeridas para o dia contam para o mínimo (3), o máximo (10) e a exposição do dia.
 
@@ -110,8 +113,11 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   browser, por isso ainda não entram. **Nos servidores do GitHub a Betclic recusa a leitura (403)**: aí as odds vêm
   da [The Odds API](https://the-odds-api.com) (`ODDS_API_KEY`), que tem a **Betclic França** (`betclic_fr`) —
   odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês.
-- **Pinnacle** (preço justo): pela The Odds API, 2 créditos por liga em cada relatório (resultado e golos), ou seja
-  12 por relatório com 6 ligas.
+- **Pinnacle** (preço justo): pela The Odds API, 2 créditos por liga com jogos em cada relatório (resultado e
+  golos): até 12 por relatório com 6 ligas, ~200 por mês com um relatório por dia. Cada resposta fica guardada 2 h
+  em `state/odds_cache.json` (repetir o relatório logo a seguir não gasta), e o relatório avisa quando restam menos
+  de 60 créditos (`odds_api_low_credits`). As corridas automáticas do GitHub não gastam créditos (só o balanço da
+  noite).
 - **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
   sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
   pequena (`filler_stake`). Contam no histórico como as outras.
@@ -140,18 +146,18 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 3. *Settings → Actions → General → Workflow permissions*: **Read and write** (o workflow grava o estado).
 
 ### 3. Acordar o GitHub (cron-job.org)
-O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (09:15, 11:15 e 14:15 UTC
-para a manhã; 22:40 e 23:40 UTC para a noite). O relatório da manhã sai uma vez por dia, na primeira execução a
-partir das 09:00 de Lisboa (`report_hour`), e a performance da noite na primeira a partir das 23:30
-(`evening_report_time`); as outras execuções terminam logo. Precisas de **duas** execuções por dia (09:05 e 23:35),
-ou de um cron de hora a hora.
+O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (22:40 e 23:40 UTC). No
+GitHub só sai a performance da noite, na primeira execução a partir das 23:30 (`evening_report_time`); o relatório
+das apostas corre à mão no computador (ver «Correr à mão»), e as execuções automáticas de manhã terminam logo
+(`--no-morning`), sem gastar créditos. Para pedir o relatório no GitHub na mesma: *Actions → Run workflow* com
+`mode` morning ou tomorrow. Basta **uma** execução por dia (23:35).
 
 1. **Token do GitHub** (só para este repositório): *Settings (do perfil) → Developer settings →
    Personal access tokens → Fine-grained tokens → Generate new token* → *Only select repositories* → este
    repositório → *Permissions → Actions*: **Read and write**.
 2. Em [cron-job.org](https://cron-job.org), *Create cronjob*:
    - **URL**: `https://api.github.com/repos/<utilizador>/<repositório>/actions/workflows/daily.yml/dispatches`
-   - **Execution schedule**: todos os dias às **09:05** e às **23:35** (fuso Europe/Lisbon), ou de hora a hora
+   - **Execution schedule**: todos os dias às **23:35** (fuso Europe/Lisbon)
    - *Advanced* → **Request method** `POST`; **Headers** `Authorization: Bearer <token>`,
      `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`; **Request body** `{"ref":"main"}`
 3. *Test run*: resposta **204** e uma corrida nova em *Actions*. 401/403 = token; 404 = URL ou repositório.

@@ -31,8 +31,9 @@ class MatchResult:
         away_xg: Golos esperados de fora.
         home_ht: Golos da casa ao intervalo, se o ficheiro os tiver.
         away_ht: Golos de fora ao intervalo.
-        closing: Probabilidades sem margem das odds de fecho da Pinnacle, por mercado ({"1x2": {"1": p, …},
-            "totals": {"O2.5": p, "U2.5": p}}); vazio se o ficheiro não as tiver. Servem para o CLV.
+        closing: Probabilidades sem margem das odds de fecho de uma casa de referência, por mercado
+            ({"1x2": {"1": p, …}, "totals": {"O2.5": p, "U2.5": p}}); vazio se o ficheiro não as tiver. Servem
+            para o CLV (ver CLOSING_SOURCES).
     """
 
     league: str
@@ -84,16 +85,23 @@ def _day(value: str) -> date | None:
     return None
 
 
-CLOSING_COLUMNS = {"1x2": {"1": "PSCH", "X": "PSCD", "2": "PSCA"}, "totals": {"O2.5": "PC>2.5", "U2.5": "PC<2.5"}}
+# Odds de fecho de referência, por ordem de preferência: a Pinnacle (o football-data deixou de a publicar a meio de
+# 2025/26) e a Betfair Exchange, tão certeira ao fecho como a Pinnacle (log loss 0,9535 contra 0,9539 em 3 106 jogos
+# com as duas, de 2019/20 a 2025/26).
+CLOSING_SOURCES = (
+    {"1x2": {"1": "PSCH", "X": "PSCD", "2": "PSCA"}, "totals": {"O2.5": "PC>2.5", "U2.5": "PC<2.5"}},
+    {"1x2": {"1": "BFECH", "X": "BFECD", "2": "BFECA"}, "totals": {"O2.5": "BFEC>2.5", "U2.5": "BFEC<2.5"}},
+)
 
 
 def _closing(row: dict) -> dict[str, dict[str, float]]:
-    """Odds de fecho da Pinnacle da linha do CSV, sem margem, por mercado (só os mercados completos)."""
-    closing = {}
-    for market, columns in CLOSING_COLUMNS.items():
-        odds = {key: _float(row.get(column)) for key, column in columns.items()}
-        if all(o is not None and o > 1 for o in odds.values()):
-            closing[market] = devig_power(odds)  # type: ignore[arg-type]
+    """Odds de fecho de referência da linha do CSV, sem margem, por mercado (a primeira fonte completa de cada)."""
+    closing: dict[str, dict[str, float]] = {}
+    for source in CLOSING_SOURCES:
+        for market, columns in source.items():
+            odds = {key: _float(row.get(column)) for key, column in columns.items()}
+            if market not in closing and all(o is not None and o > 1 for o in odds.values()):
+                closing[market] = devig_power(odds)  # type: ignore[arg-type]
     return closing
 
 

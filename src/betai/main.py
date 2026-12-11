@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="envia mesmo que já tenha enviado hoje ou antes da hora")
     parser.add_argument("--evening", action="store_true", help="envia já a performance do dia")
     parser.add_argument("--morning", action="store_true", help="envia já o relatório da manhã")
+    parser.add_argument("--no-morning", action="store_true",
+                        help="sem relatório da manhã automático (só o balanço da noite; o relatório corre à mão)")
     parser.add_argument("--day", help="relatório para os jogos desse dia: 'tomorrow' ou AAAA-MM-DD (já, uma vez)")
     parser.add_argument("--test-telegram", action="store_true", help="envia uma mensagem de teste e termina")
     args = parser.parse_args(argv)
@@ -75,7 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         settings=settings,
         results=FootballDataSource(session, m.seasons_back),
         bookmakers=bookmakers,
-        reference=PinnacleOdds(session, settings.odds_api_key) if settings.odds_api_key else None,
+        reference=PinnacleOdds(session, settings.odds_api_key, settings.odds_cache_path)
+        if settings.odds_api_key else None,
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
         finder=ValueFinder(settings.stake),
@@ -94,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         local_today = now.astimezone(ZoneInfo(settings.timezone)).date()
         day = local_today + timedelta(days=1) if args.day == "tomorrow" else date.fromisoformat(args.day)
     analysis.run(now, force=args.force or args.dry_run or mode is not None, persist=not args.dry_run,
-                 mode=mode, day=day)
+                 mode=mode, day=day, morning=not args.no_morning)
     return 0
 
 

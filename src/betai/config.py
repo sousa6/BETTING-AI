@@ -58,6 +58,9 @@ class StakeSettings:
     caution_factor: float = 0.5
     min_picks: int = 3
     filler_stake: float = 0.005
+    high_probability: float = 0.60
+    high_probability_min_odds: float = 1.45
+    high_probability_max: int = 5
 
 
 @dataclass(frozen=True)

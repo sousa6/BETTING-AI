@@ -38,6 +38,7 @@ class DayReport:
         overall: Desempenho desde o início.
         issued: Dia em que o relatório é enviado (por omissão, `day`): as horas dizem "hoje"/"amanhã" a partir dele.
         whole_day: Se analisa os jogos do dia inteiro (relatório antecipado) em vez das próximas 24 h.
+        high: Lista "alta probabilidade" (sem stake).
     """
 
     day: date
@@ -50,6 +51,7 @@ class DayReport:
     overall: Performance | None = None
     issued: date | None = None
     whole_day: bool = False
+    high: list[ValueBet] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +67,7 @@ class EveningReport:
         recent: Últimos 30 dias.
         overall: Desde o início.
         review: Comentário do LLM.
+        high: Apostas da lista "alta probabilidade" dos jogos desse dia (sem stake).
     """
 
     day: date
@@ -75,6 +78,7 @@ class EveningReport:
     recent: Performance | None = None
     overall: Performance | None = None
     review: str = ""
+    high: list[dict] = field(default_factory=list)
 
 
 def _pct(value: float, digits: int = 1) -> str:
@@ -163,19 +167,20 @@ class ReportBuilder:
             parts.append("É uma aposta de complemento: a melhor opção que sobrou num dia com poucas apostas de valor.")
         return " ".join(parts)
 
-    def bet_block(self, number: int, bet: ValueBet, day: date) -> str:
-        """Bloco de uma aposta."""
-        icon = KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}."
+    def bet_block(self, number: int, bet: ValueBet, day: date, icon: str | None = None) -> str:
+        """Bloco de uma aposta (icon substitui o número, ex. na lista "alta probabilidade")."""
+        icon = icon or (KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}.")
         value = f"{'+' if bet.edge >= 0 else ''}{_pct(bet.edge)}"
         lines = [
             f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b>",
             f"🏆 {escape(bet.league)} · {self.when(bet, day)}",
             "",
             f"🎯 <b>{escape(bet.selection_label)} · odd {_odds(bet.odds)}</b>",
-            f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
-            + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""),
-            f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}",
         ]
+        if not bet.high:
+            lines.append(f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
+                         + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""))
+        lines.append(f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}")
         if bet.filler:
             lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>")
         elif bet.verdict == "caution":
@@ -236,6 +241,11 @@ class ReportBuilder:
         blocks = ["\n".join(head)]
         for i, bet in enumerate(report.bets):
             blocks += [SEPARATOR, self.bet_block(i, bet, issued)]
+        if report.high:
+            blocks += [SEPARATOR, "📋 <b>Alta probabilidade</b> (hipótese ≥ 60%, odd ≥ 1,45)\n"
+                       "<i>Sem stake recomendada: ganham mais vezes, mas com valor esperado negativo perdem dinheiro "
+                       "a longo prazo. Decides tu.</i>"]
+            blocks += [self.bet_block(i, bet, issued, icon="▫️") for i, bet in enumerate(report.high)]
         footer = []
         if report.avoided:
             footer.append("🚫 <b>Ficaram de fora pelas notícias:</b>\n"
@@ -270,7 +280,8 @@ class ReportBuilder:
         """Mensagens do balanço da noite."""
         head = f"🌙 <b>Balanço do dia · {report.day:%d/%m/%Y}</b>"
         if not report.picks:
-            return self._split([f"{head}\nHoje não houve jogos com apostas sugeridas."])
+            blocks = [f"{head}\nHoje não houve jogos com apostas sugeridas."]
+            return self._split(blocks + ([SEPARATOR, self.high_summary(report.high)] if report.high else []))
         day = report.day_totals
         summary = [f"📊 <b>Dia: {day.won} de {day.settled} ganhas · {self.signed(day.profit)}</b>"
                    if day.settled else "📊 <b>Dia: ainda sem resultados</b>"]
@@ -284,7 +295,28 @@ class ReportBuilder:
         blocks = [head, "\n\n".join(self.pick_line(p) for p in report.picks), SEPARATOR, "\n".join(summary)]
         if report.review:
             blocks.append(f"💬 {escape(report.review)}")
+        if report.high:
+            blocks += [SEPARATOR, self.high_summary(report.high)]
         return self._split(blocks)
+
+    def high_summary(self, picks: list[dict]) -> str:
+        """Lista "alta probabilidade" do dia: cada uma e o resultado de 1 € em cada (não entra nos totais)."""
+        lines = ["📋 <b>Alta probabilidade</b> (sem stake)"]
+        units = 0.0
+        for p in picks:
+            home, away = p.get("event_home", ""), p.get("event_away", "")
+            icon = RESULT_ICONS.get(p["status"], "⏳")
+            game = (f"{escape(home)} {p['score']} {escape(away)}" if p.get("score")
+                    else f"{escape(home)} – {escape(away)}")
+            if p["status"] in ("won", "lost"):
+                units += p["odds"] - 1 if p["status"] == "won" else -1
+            lines.append(f"{icon} {game} · {escape(p.get('selection_label', ''))} · odd {_odds(p['odds'])}")
+        done = [p for p in picks if p["status"] in ("won", "lost")]
+        if done:
+            won = sum(p["status"] == "won" for p in done)
+            lines.append(f"<i>{won} de {len(done)} ganhas · com 1 € em cada: {'+' if units >= 0 else ''}"
+                         f"{_eur(units)}</i>")
+        return "\n".join(lines)
 
     # ------------------------------------------------------------ envio
 

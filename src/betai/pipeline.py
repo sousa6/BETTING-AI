@@ -8,7 +8,7 @@ Cada um sai uma vez por dia; o cron externo pode acordar o bot com a frequência
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -41,6 +41,7 @@ class LeagueScan:
     analysed: int
     results: list[MatchResult]
     warnings: list[str]
+    high: list[ValueBet] = field(default_factory=list)
 
 
 class DailyAnalysis:
@@ -109,10 +110,12 @@ class DailyAnalysis:
         if self.scores:
             espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
             log.info("%d apostas liquidadas pelo placar", self.history.settle_live(self.scores, espn, now))
+        high = [p for p in picks if p.get("high")]
+        picks = [p for p in picks if not p.get("high")]
         report = EveningReport(
             today, picks, summarise(picks), summarise([p for p in picks if not p.get("filler")]),
             summarise([p for p in picks if p.get("filler")]), recent=self.history.performance(today, 30),
-            overall=self.history.performance(today))
+            overall=self.history.performance(today), high=high)
         if self.performance:
             report.review = self.performance.review(picks, {"day": asdict(report.day_totals),
                                                             "last_30_days": asdict(report.recent)})
@@ -163,9 +166,10 @@ class DailyAnalysis:
         if self.scores:  # apostas de dias anteriores que ficaram por liquidar à noite
             espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
             self.history.settle_live(self.scores, espn, now)
-        candidates, fillers, analysed, warnings, all_results = [], [], 0, [], []
+        candidates, fillers, analysed, warnings, all_results, high = [], [], 0, [], [], []
         for league in self.settings.leagues:
             scan = self._scan(league, window, today)
+            high += scan.high
             candidates += scan.candidates
             fillers += scan.fillers
             analysed += scan.analysed
@@ -180,16 +184,26 @@ class DailyAnalysis:
         extra, extra_avoided = self._review(fillers, now, missing + 2) if missing else ([], [])
         bets = self.finder.finalize(reviewed, extra, len(same_day), sum(p["stake"] for p in same_day))
         avoided += extra_avoided
+        high_list = self._high_list(high, bets, now)
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
-                           issued=today, whole_day=day is not None)
+                           issued=today, whole_day=day is not None, high=high_list)
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
-            self.history.record(bets, report_day)
+            self.history.record(bets + high_list, report_day)
             self.store.meta["last_report"] = report_day.isoformat()
         if persist:
             self.store.save()
         return sent
+
+    def _high_list(self, high: list[ValueBet], bets: list[ValueBet], now: datetime) -> list[ValueBet]:
+        """Lista "alta probabilidade": jogos sem aposta com valor, por valor esperado, analisados pelo LLM."""
+        taken = {(b.league_code, b.home, b.away) for b in bets}
+        pool = sorted((h for h in high if (h.league_code, h.home, h.away) not in taken), key=lambda h: h.edge,
+                      reverse=True)
+        limit = self.finder.rules.high_probability_max
+        reviewed, _ = self._review(pool, now, limit + 2)
+        return [h for h in reviewed if h.verdict != "avoid"][:limit]
 
     def _scan(self, league: League, window: tuple[datetime, datetime], today: date) -> LeagueScan:
         """Modelo, padrões e odds de uma liga; devolve as apostas com valor (a melhor por jogo)."""
@@ -208,6 +222,7 @@ class DailyAnalysis:
         names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
+        high: list[ValueBet] = []
         analysed, unmatched = 0, []
         # um jogo já sugerido não volta a entrar (as janelas de 24 h de relatórios seguidos sobrepõem-se); compara
         # pelos nomes dos dados, iguais seja qual for a fonte das odds (Betclic, The Odds API…)
@@ -222,6 +237,10 @@ class DailyAnalysis:
             analysed += 1
             prediction = fitted.predict(home, away)
             books = self._books(event)
+            if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
+                                                       books)) is not None:
+                likely.context = self._context(patterns, schedule, tactics, home, away)
+                high.append(likely)
             for pool, relaxed in ((best, False), (fillers, True)):
                 bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed, books)
                 if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
@@ -230,7 +249,7 @@ class DailyAnalysis:
         if unmatched:
             warnings.append(f"{league.name}: sem dados para {', '.join(unmatched)}")
         extra = [b for key, b in fillers.items() if key not in best]
-        return LeagueScan(list(best.values()), extra, analysed, results, warnings)
+        return LeagueScan(list(best.values()), extra, analysed, results, warnings, high)
 
     def _books(self, event: OddsEvent) -> list[MarketBook]:
         """Outros mercados do jogo (handicap, intervalo, golos, ambas marcam), da casa de onde vieram as odds."""

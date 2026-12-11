@@ -54,6 +54,11 @@ stake:
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
   min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
   filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
+  # Lista à parte "alta probabilidade" (sem stake): hipótese ≥ 60% e odd ≥ 1,45, com o valor esperado à vista
+  # (muitas vezes negativo: ganham mais vezes, mas a margem da casa faz perder a longo prazo).
+  high_probability: 0.60
+  high_probability_min_odds: 1.45
+  high_probability_max: 5
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham

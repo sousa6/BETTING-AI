@@ -27,6 +27,12 @@ do mercado seria apostar muitas vezes contra informação que o modelo não tem.
 - discordâncias acima de 15 pontos são ignoradas (sinal de que falta informação ao modelo);
 - o LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar** uma aposta, nunca aumentar.
 
+### Lista "alta probabilidade"
+À parte das apostas com valor, o relatório traz até 5 apostas com hipótese ≥ 60% e odd ≥ 1,45 (de jogos sem aposta
+com valor, a de maior valor esperado de cada jogo), com o "Porquê" e o valor esperado à vista, **sem stake**: a
+margem da casa faz com que quase todas tenham valor esperado negativo (ganham mais vezes, mas perdem dinheiro a longo
+prazo). À noite aparecem à parte, com o resultado de 1 € em cada, e não entram nos totais das apostas com valor.
+
 ### Mercados
 O modelo dá a probabilidade de cada resultado exato (matriz de golos); cada mercado soma os resultados em que a
 seleção ganha. Ao intervalo usa-se a fração dos golos marcados na 1.ª parte (medida nos dados, à parte para a casa e

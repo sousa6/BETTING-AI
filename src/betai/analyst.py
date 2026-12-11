@@ -39,7 +39,10 @@ The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edg
 "probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
 the data that matter for THAT market (e.g. goals scored/conceded and over 2.5 / btts rates for goal markets, how
 often a team wins by 2+ for a handicap, form and who it came against for results, news) and, in a few words,
-that the odds pay more than the estimated chance. If is_complement is true, say plainly that it is a complement bet,
+that the odds pay more than the estimated chance. If is_high_probability_list is true, the bet is in a separate
+list of likely outcomes (>= 60%) with no recommended stake: explain why it is likely, and say plainly if the
+expected value is negative (the odds pay less than the chance justifies). If is_complement is true, say plainly
+that it is a complement bet,
 the best option left on a day with few value bets, without the minimum value.
 Reply with JSON:
 {"verdict": "confirm"|"caution"|"avoid",
@@ -67,7 +70,7 @@ class BetAnalyst:
             "model_probability_pct": round(100 * bet.model_probability, 1),
             "market_probability_pct": round(100 * bet.market_probability, 1),
             "blended_probability_pct": round(100 * bet.probability, 1), "expected_value_pct": round(100 * bet.edge, 1),
-            "is_complement": bet.filler,
+            "is_complement": bet.filler, "is_high_probability_list": bet.high,
             "model_expected_goals": [round(bet.prediction.expected_home, 2), round(bet.prediction.expected_away, 2)]
             if bet.prediction else None,
             **bet.context,

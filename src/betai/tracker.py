@@ -78,6 +78,7 @@ class PickHistory:
                 "selection_label": bet.selection_label, "odds": bet.odds, "stake": bet.stake,
                 "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
+                "high": bet.high,
             })
 
     @staticmethod
@@ -142,9 +143,9 @@ class PickHistory:
         return settled
 
     def performance(self, today: date, days: int | None = None) -> Performance:
-        """Resumo das apostas dos últimos `days` dias (None = todas)."""
+        """Resumo das apostas (com stake) dos últimos `days` dias (None = todas); sem a lista "alta probabilidade"."""
         start = today - timedelta(days=days) if days else date.min
-        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start])
+        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start and not p.get("high")])
 
 
 def summarise(picks: list[dict]) -> Performance:

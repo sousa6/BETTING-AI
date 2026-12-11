@@ -66,6 +66,7 @@ class ValueBet:
         filler: True se é uma aposta de complemento (sem o valor mínimo), para cumprir o mínimo diário.
         market: Mercado ("1x2", "handicap", "ht", "totals", "btts").
         label: Seleção por extenso (vazio no resultado final: é construída a partir dos nomes).
+        high: True se é da lista "alta probabilidade" (sem stake; não conta para os totais das apostas com valor).
     """
 
     league: str
@@ -89,6 +90,7 @@ class ValueBet:
     filler: bool = False
     market: str = "1x2"
     label: str = ""
+    high: bool = False
 
     @property
     def selection_label(self) -> str:
@@ -124,6 +126,32 @@ class ValueFinder:
             for sel in book.selections:
                 bet = self._evaluate(league, code, event, home, away, prediction, sel, fair[sel.key], relaxed)
                 if bet and (best is None or bet.edge > best.edge):
+                    best = bet
+        return best
+
+    def high_probability(self, league: str, code: str, event: OddsEvent, home: str, away: str,
+                         prediction: Probabilities, books: list[MarketBook] | None = None) -> ValueBet | None:
+        """A seleção do jogo para a lista "alta probabilidade": hipótese ≥ high_probability e odd ≥
+        high_probability_min_odds (sem exigir valor); entre as que cumprem, a de maior valor esperado. Sem stake.
+        """
+        r = self.rules
+        main = MarketBook("1x2", tuple(Selection("1x2", k, "", event.odds[k]) for k in SELECTIONS))
+        best: ValueBet | None = None
+        for book in [main, *(books or [])]:
+            fair = fair_probabilities({s.key: s.odds for s in book.selections})
+            for sel in book.selections:
+                model_p = prediction.probability(sel.market, sel.key)
+                if model_p is None or sel.odds < r.high_probability_min_odds:
+                    continue
+                if abs(model_p - fair[sel.key]) > r.max_disagreement:
+                    continue
+                probability = r.model_weight * model_p + (1 - r.model_weight) * fair[sel.key]
+                if probability < r.high_probability:
+                    continue
+                bet = ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, fair[sel.key],
+                               probability, probability * sel.odds - 1, prediction=prediction, market=sel.market,
+                               label=sel.label, high=True)
+                if best is None or bet.edge > best.edge:
                     best = bet
         return best
 

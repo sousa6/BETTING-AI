@@ -26,7 +26,10 @@
    "Vitória de Guimaraes": "Guimaraes",
    "CS Maritimo": "Maritimo",
    "Rio Ave FC": "Rio Ave",
-   "Sporting Lisbon": "Sp Lisbon"
+   "Sporting Lisbon": "Sp Lisbon",
+   "Marítimo": "Maritimo",
+   "Gil Vicente FC": "Gil Vicente",
+   "Estoril Praia": "Estoril"
   },
   "E0": {
    "AFC Bournemouth": "Bournemouth",
@@ -51,7 +54,10 @@
    "Leeds United": "Leeds",
    "Newcastle United": "Newcastle",
    "Tottenham Hotspur": "Tottenham",
-   "Wolverhampton Wanderers": "Wolves"
+   "Wolverhampton Wanderers": "Wolves",
+   "Leeds": "Leeds",
+   "Ipswich": "Ipswich",
+   "Newcastle": "Newcastle"
   },
   "SP1": {
    "Elche CF": "Elche",
@@ -78,7 +84,8 @@
    "Racing Santander": "Santander",
    "Real Betis": "Betis",
    "Real Oviedo": "Oviedo",
-   "Real Racing Club de Santander": "Santander"
+   "Real Racing Club de Santander": "Santander",
+   "Bétis": "Betis"
   },
   "I1": {
    "Udinese": "Udinese",
@@ -103,7 +110,8 @@
    "Sassuolo": "Sassuolo",
    "Torino": "Torino",
    "Venezia": "Venezia",
-   "Hellas Verona": "Verona"
+   "Hellas Verona": "Verona",
+   "Bolonha": "Bologna"
   },
   "D1": {
    "Hamburger SV": "Hamburg",
@@ -134,7 +142,12 @@
    "SC Paderborn": "Paderborn",
    "Elversberg": "Elversberg",
    "Union Berlin": "Union Berlin",
-   "Borussia Monchengladbach": "M'gladbach"
+   "Borussia Monchengladbach": "M'gladbach",
+   "Dortmund": "Dortmund",
+   "Augsburgo": "Augsburg",
+   "Borussia M'gladbach": "M'gladbach",
+   "Estugarda": "Stuttgart",
+   "Colónia": "FC Koln"
   },
   "F1": {
    "Auxerre": "Auxerre",
@@ -161,7 +174,9 @@
    "Le Havre": "Le Havre",
    "Le Mans FC": "Le Mans",
    "RC Lens": "Lens",
-   "Paris Saint Germain": "Paris SG"
+   "Paris Saint Germain": "Paris SG",
+   "Paris SG": "Paris SG",
+   "Estrasburgo": "Strasbourg"
   }
  },
  "picks": [
@@ -288,6 +303,28 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-12T14:30:00+00:00",
+   "status": "pending",
+   "profit": 0.0
+  },
+  {
+   "date": "2026-12-12",
+   "league": "P1",
+   "home": "Estoril",
+   "away": "Santa Clara",
+   "match": "Estoril Praia - Santa Clara",
+   "event_home": "Estoril Praia",
+   "event_away": "Santa Clara",
+   "league_name": "Liga Portugal",
+   "market": "1x2",
+   "selection": "2",
+   "selection_label": "Vitória Santa Clara",
+   "odds": 2.45,
+   "stake": 0.0111,
+   "probability": 0.4345,
+   "edge": 0.0644,
+   "filler": false,
+   "verdict": "confirm",
+   "kickoff": "2026-12-12T15:30:00+00:00",
    "status": "pending",
    "profit": 0.0
   }

@@ -187,7 +187,8 @@ class DailyAnalysis:
         high_list = self._high_list(high, bets, now)
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
-                           issued=today, whole_day=day is not None, high=high_list)
+                           issued=today, whole_day=day is not None, high=high_list,
+                           already=sum(not p.get("high") for p in same_day))
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
             self.history.record(bets + high_list, report_day)

@@ -39,6 +39,7 @@ class DayReport:
         issued: Dia em que o relatório é enviado (por omissão, `day`): as horas dizem "hoje"/"amanhã" a partir dele.
         whole_day: Se analisa os jogos do dia inteiro (relatório antecipado) em vez das próximas 24 h.
         high: Lista "alta probabilidade" (sem stake).
+        already: Apostas com valor já enviadas para o mesmo dia (num relatório anterior).
     """
 
     day: date
@@ -52,6 +53,7 @@ class DayReport:
     issued: date | None = None
     whole_day: bool = False
     high: list[ValueBet] = field(default_factory=list)
+    already: int = 0
 
 
 @dataclass
@@ -233,6 +235,8 @@ class ReportBuilder:
             count = len(report.bets)
             euros = f" ({_eur(total * self.bankroll)})" if self.bankroll else ""
             head.append(f"{count} aposta{'s' if count != 1 else ''} · total {_pct(total)} da banca{euros}")
+        elif report.already:
+            head.append(f"Sem apostas novas com valor: as {report.already} deste dia já foram enviadas.")
         elif not report.matches_analysed:
             head.append("❌ Não foi possível obter odds de nenhum jogo hoje: sem apostas (ver avisos no fim).")
         else:

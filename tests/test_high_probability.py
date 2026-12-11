@@ -74,3 +74,10 @@ def test_evening_shows_the_list_apart_with_one_euro_each():
     assert "📋 Alta probabilidade (sem stake)" in text and "✅ A 2-0 B · Vitória A · odd 1,50" in text
     assert "1 de 2 ganhas · com 1 € em cada: -0,50 €" in text
     assert PickHistory(high).performance(date(2026, 12, 11)).settled == 0
+
+
+def test_header_says_when_the_day_already_has_its_bets():
+    report = DayReport(date(2026, 12, 12), [], 20, 0, already=4, issued=date(2026, 12, 11), whole_day=True)
+    text = plain("\n".join(ReportBuilder().build(report)))
+    assert "Apostas de amanhã · 12/12/2026" in text and "as 4 deste dia já foram enviadas" in text
+    assert "não há apostas" not in text

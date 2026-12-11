@@ -449,3 +449,17 @@ def test_value_bets_are_never_dropped_for_a_small_stake():
     assert [b.home for b in final] == ["Small1", "Small2", "NoValue"]
     assert [b.stake for b in final] == [0.0025, 0.005, 0.005]  # mínimo = stake de complemento (× cautela)
     assert [b.filler for b in final] == [False, False, True]
+
+
+def test_at_most_max_picks_value_bets_by_highest_expected_value():
+    finder = ValueFinder(StakeSettings(max_picks=10, min_picks=3))
+    bets = [bet(0.05 + i / 100, 0.01, home=f"T{i}") for i in range(12)]
+    final = finder.finalize(bets, [filler("NoValue", -0.01)])
+    assert len(final) == 10 and not any(b.filler for b in final)
+    assert [b.home for b in final] == [f"T{i}" for i in range(11, 1, -1)]
+    assert round(sum(b.stake for b in final), 4) <= finder.rules.max_daily_exposure
+
+
+def test_default_rules_need_five_percent_and_allow_three_to_ten_bets():
+    rules = StakeSettings()
+    assert (rules.min_edge, rules.min_picks, rules.max_picks) == (0.05, 3, 10)

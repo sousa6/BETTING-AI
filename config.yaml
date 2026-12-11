@@ -42,7 +42,7 @@ model:
 # Valor e gestão da banca.
 stake:
   model_weight: 0.5       # probabilidade final = 50% modelo + 50% mercado (odds sem margem)
-  min_edge: 0.04          # valor esperado mínimo (+4%)
+  min_edge: 0.05          # valor esperado mínimo (+5%)
   min_odds: 1.4
   max_odds: 5.0
   min_probability: 0.2
@@ -50,13 +50,13 @@ stake:
   kelly_fraction: 0.25    # 1/4 de Kelly (Kelly completa é demasiado agressiva com probabilidades estimadas)
   max_stake: 0.03         # nunca mais de 3% da banca numa aposta
   max_daily_exposure: 0.10  # nunca mais de 10% da banca no total do dia
-  max_picks: 6
+  max_picks: 10           # máximo de apostas por dia (as de maior valor esperado)
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
   min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
   filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
-max_analyses: 8
+max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham
 news_max_age_hours: 72
 
 # Modelo LLM (o mesmo do U23 Scout); pode ser sobreposto pelas variáveis LLM_MODEL e LLM_REASONING_EFFORT.

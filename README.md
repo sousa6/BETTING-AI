@@ -10,7 +10,7 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → modelo de golos (Poisson + Dixon-Coles, jogos recentes pesam mais) → probabilidades 1X2
   → padrões: tabela, forma (últimos 6), casa/fora, golos por jogo, +2,5 golos, ambas marcam, confrontos diretos
   → odds da Betclic dos jogos das próximas 24 h
-  → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 4%
+  → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
   → as 8 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)

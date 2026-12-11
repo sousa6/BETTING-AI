@@ -46,7 +46,7 @@ class StakeSettings:
     """Regras de valor e de gestão da banca (ver value.py)."""
 
     model_weight: float = 0.5
-    min_edge: float = 0.04
+    min_edge: float = 0.05
     min_odds: float = 1.4
     max_odds: float = 5.0
     min_probability: float = 0.2
@@ -54,7 +54,7 @@ class StakeSettings:
     kelly_fraction: float = 0.25
     max_stake: float = 0.03
     max_daily_exposure: float = 0.10
-    max_picks: int = 6
+    max_picks: int = 10
     caution_factor: float = 0.5
     min_picks: int = 3
     filler_stake: float = 0.005
@@ -72,7 +72,7 @@ class Settings:
     evening_report_time: str = "23:30"
     timezone: str = "Europe/Lisbon"
     bankroll_eur: float | None = None
-    max_analyses: int = 8
+    max_analyses: int = 13
     news_max_age_hours: int = 72
     llm_model: str = "gpt-4o-mini"
     llm_reasoning_effort: str | None = None
@@ -132,7 +132,7 @@ def load_settings(root: Path) -> Settings:
         evening_report_time=str(raw.get("evening_report_time", "23:30")),
         timezone=str(raw.get("timezone", "Europe/Lisbon")),
         bankroll_eur=float(bankroll) if bankroll else None,
-        max_analyses=int(raw.get("max_analyses", 8)),
+        max_analyses=int(raw.get("max_analyses", 13)),
         news_max_age_hours=int(raw.get("news_max_age_hours", 72)),
         llm_model=env("LLM_MODEL") or str(raw.get("llm_model", "gpt-4o-mini")),
         llm_reasoning_effort=env("LLM_REASONING_EFFORT") or raw.get("llm_reasoning_effort") or None,

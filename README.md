@@ -15,7 +15,7 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
     jogo, handicap europeu, resultado ao intervalo, golos (mais/menos) e ambas marcam
   → odds 1X2 da Betano (para escolher a casa que paga mais)
   → preço justo: odds da Pinnacle sem margem (resultado e linha de golos, pela The Odds API)
-  → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
+  → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 2% (3 a 10 apostas por dia, as de maior valor)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)

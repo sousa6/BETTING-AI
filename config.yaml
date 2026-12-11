@@ -43,7 +43,7 @@ model:
 # Valor e gestão da banca.
 stake:
   model_weight: 0.5       # probabilidade final = 50% modelo + 50% mercado (odds sem margem)
-  min_edge: 0.05          # valor esperado mínimo (+5%)
+  min_edge: 0.02          # valor esperado mínimo contra a Pinnacle (+2%)
   min_odds: 1.4
   max_odds: 5.0
   min_probability: 0.2

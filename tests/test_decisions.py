@@ -463,9 +463,9 @@ def test_at_most_max_picks_value_bets_by_highest_expected_value():
     assert round(sum(b.stake for b in final), 4) <= finder.rules.max_daily_exposure
 
 
-def test_default_rules_need_five_percent_and_allow_three_to_ten_bets():
+def test_default_rules_need_two_percent_against_pinnacle_and_allow_three_to_ten_bets():
     rules = StakeSettings()
-    assert (rules.min_edge, rules.min_picks, rules.max_picks) == (0.05, 3, 10)
+    assert (rules.min_edge, rules.min_picks, rules.max_picks) == (0.02, 3, 10)
 
 
 SPREAD = {32: [event("FC Porto", "CD Tondela", (1.9, 3.5, 4.2), hours=10),       # hoje 19:05

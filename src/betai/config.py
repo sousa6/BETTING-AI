@@ -48,7 +48,7 @@ class StakeSettings:
     """Regras de valor e de gestão da banca (ver value.py)."""
 
     model_weight: float = 0.5
-    min_edge: float = 0.05
+    min_edge: float = 0.02
     min_odds: float = 1.4
     max_odds: float = 5.0
     min_probability: float = 0.2

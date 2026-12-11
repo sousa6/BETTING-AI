@@ -54,10 +54,11 @@ def test_a_game_with_a_value_bet_is_not_repeated_in_the_list(tmp_path):
 
 def test_report_block_of_the_list_has_no_stake_line():
     b = reviewed_bet()
-    b.high, b.stake = True, 0.0
+    b.high, b.stake, b.verdict = True, 0.0, "caution"
     report = DayReport(date(2026, 12, 11), [], 5, 0, high=[b])
     text = plain("\n".join(ReportBuilder(bankroll=100).build(report)))
     assert "▫️ A – FC Porto" in text and "💰 Stake" not in text and "valor esperado +8,1%" in text
+    assert "🟠 Com dúvidas (ver riscos)" in text and "stake reduzida" not in text
 
 
 def test_evening_shows_the_list_apart_with_one_euro_each():

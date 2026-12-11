@@ -184,7 +184,8 @@ class ReportBuilder:
         if bet.filler:
             lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>")
         elif bet.verdict == "caution":
-            lines.append("🟠 <i>Com dúvidas: stake reduzida a metade</i>")
+            lines.append("🟠 <i>Com dúvidas (ver riscos)</i>" if bet.high
+                         else "🟠 <i>Com dúvidas: stake reduzida a metade</i>")
         lines += ["", f"💡 <b>Porquê:</b> {escape(bet.analysis or self.explain(bet))}"]
         if bet.risks:
             lines.append(f"⚠️ {escape(' · '.join(bet.risks))}")

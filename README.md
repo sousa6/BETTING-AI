@@ -45,31 +45,49 @@ atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o to
 - Equipas recém-promovidas têm poucos dados: o modelo puxa-as para a média da liga.
 - Taças e competições europeias não estão incluídas (o football-data só tem campeonatos).
 
-## Configuração
-1. `python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`
-2. `.env` com `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `LLM_API_KEY` (e `LLM_BASE_URL` se aplicável); ver
-   `.env.example`. Já foi copiado do U23 Scout.
-3. Ajusta `bankroll_eur`, as ligas e as regras de stake no `config.yaml`.
+## Configuração (como o U23 Scout: GitHub Actions acordado pelo cron-job.org)
 
-## Correr
+### 1. Bot do Telegram (novo, só para as apostas)
+1. No Telegram, fala com **@BotFather** → `/newbot` → guarda o **token**.
+2. Manda uma mensagem qualquer ao bot novo.
+3. Abre `https://api.telegram.org/bot<TOKEN>/getUpdates` no browser e copia o `"chat":{"id": ...}` → **chat id**.
+
+### 2. Repositório no GitHub
+1. Cria um repositório **privado** e vazio (sem README nem .gitignore) e envia esta pasta.
+2. *Settings → Secrets and variables → Actions → New repository secret*:
+   `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (do bot novo), `LLM_API_KEY` (a mesma do U23 Scout) e, se o U23
+   Scout tiver, `LLM_BASE_URL`.
+3. *Settings → Actions → General → Workflow permissions*: **Read and write** (o workflow grava o estado).
+
+### 3. Acordar o GitHub (cron-job.org)
+O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (09:15, 11:15 e 14:15 UTC).
+O relatório sai **uma vez por dia**, na primeira execução a partir das 09:00 de Lisboa (`report_hour`); as
+execuções seguintes do mesmo dia terminam logo. Basta um cron diário, mas um cron mais frequente também serve.
+
+1. **Token do GitHub** (só para este repositório): *Settings (do perfil) → Developer settings →
+   Personal access tokens → Fine-grained tokens → Generate new token* → *Only select repositories* → este
+   repositório → *Permissions → Actions*: **Read and write**.
+2. Em [cron-job.org](https://cron-job.org), *Create cronjob*:
+   - **URL**: `https://api.github.com/repos/<utilizador>/<repositório>/actions/workflows/daily.yml/dispatches`
+   - **Execution schedule**: todos os dias às **09:05** (fuso Europe/Lisbon)
+   - *Advanced* → **Request method** `POST`; **Headers** `Authorization: Bearer <token>`,
+     `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`; **Request body** `{"ref":"main"}`
+3. *Test run*: resposta **204** e uma corrida nova em *Actions*. 401/403 = token; 404 = URL ou repositório.
+
+A Betclic pode recusar pedidos vindos dos servidores do GitHub: confirma no log da primeira corrida
+("odds da Betclic indisponíveis" no relatório).
+
+## Correr localmente
 ```bash
+python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env   # preenche (o bot novo do Telegram e a chave do LLM)
 cd src
 ../.venv/bin/python -m betai.main --test-telegram   # mensagem de teste
 ../.venv/bin/python -m betai.main --dry-run         # relatório na consola; não envia nem grava
-../.venv/bin/python -m betai.main                   # análise do dia → Telegram (uma vez por dia)
-../.venv/bin/python -m betai.main --force           # envia de novo hoje
+../.venv/bin/python -m betai.main --force           # envia já, mesmo antes das 09:00 ou se já enviou hoje
 cd .. && .venv/bin/pytest && .venv/bin/ruff check src tests
 ```
-
-### Agendamento (escolhe um)
-- **Neste computador** (systemd, todos os dias às 09:00; corre ao ligar se o computador estava desligado):
-  ```bash
-  mkdir -p ~/.config/systemd/user && cp deploy/betting-ai.* ~/.config/systemd/user/
-  systemctl --user daemon-reload && systemctl --user enable --now betting-ai.timer
-  ```
-- **GitHub Actions**: repositório privado com os segredos `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `LLM_API_KEY`
-  (e `LLM_BASE_URL`); o workflow `.github/workflows/daily.yml` corre às 08:00 UTC e grava o estado no repositório.
-  A Betclic pode recusar pedidos vindos dos servidores do GitHub: confirma no log da primeira corrida.
+Ajusta `bankroll_eur`, as ligas e as regras de stake no `config.yaml`.
 
 ## Aviso
 As probabilidades são estimativas e as apostas têm valor esperado positivo só se o modelo estiver certo — o que o

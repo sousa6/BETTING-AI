@@ -1,9 +1,11 @@
 name: Betting-AI
 
+# Acordado pelo cron-job.org (workflow_dispatch). O schedule do GitHub atrasa ou salta corridas: fica só como rede
+# de segurança. O código envia o relatório uma vez por dia, na primeira execução a partir de report_hour.
 on:
-  schedule:
-    - cron: "0 8 * * *"   # todos os dias às 08:00 UTC (08:00 em Lisboa no inverno, 09:00 no verão)
   workflow_dispatch:
+  schedule:
+    - cron: "15 9,11,14 * * *"
 
 concurrency:
   group: betting-ai

@@ -63,6 +63,7 @@ class Settings:
     model: ModelSettings
     stake: StakeSettings
     horizon_hours: int = 24
+    report_hour: int = 9
     timezone: str = "Europe/Lisbon"
     bankroll_eur: float | None = None
     max_analyses: int = 8
@@ -120,6 +121,7 @@ def load_settings(root: Path) -> Settings:
         model=_section(ModelSettings, raw.get("model")),  # type: ignore[arg-type]
         stake=_section(StakeSettings, raw.get("stake")),  # type: ignore[arg-type]
         horizon_hours=int(raw.get("horizon_hours", 24)),
+        report_hour=int(raw.get("report_hour", 9)),
         timezone=str(raw.get("timezone", "Europe/Lisbon")),
         bankroll_eur=float(bankroll) if bankroll else None,
         max_analyses=int(raw.get("max_analyses", 8)),

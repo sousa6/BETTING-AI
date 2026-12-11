@@ -3,9 +3,13 @@
 # Banca em euros, para mostrar a stake também em € (apaga ou deixa vazio para ver só percentagens).
 bankroll_eur: 100
 
-# Jogos que entram na análise: os que começam nas próximas N horas (a análise corre de manhã).
-horizon_hours: 24
+# A análise do dia corre na primeira execução a partir desta hora (hora de Lisboa) e só uma vez por dia:
+# o cron externo pode acordar o bot com a frequência que quiseres.
+report_hour: 9
 timezone: Europe/Lisbon
+
+# Jogos que entram na análise: os que começam nas próximas N horas.
+horizon_hours: 24
 
 # Ligas: code = divisão no football-data.co.uk; betclic_id = número no fim do URL da competição na Betclic
 # (ex.: betclic.pt/futebol-s1/portugal-primeira-liga-c32 → 32); news_market = edição do Bing News para as notícias.

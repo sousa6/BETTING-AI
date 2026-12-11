@@ -58,15 +58,20 @@ class DailyAnalysis:
 
         Args:
             now: Momento atual (UTC, com fuso).
-            force: Envia mesmo que o relatório de hoje já tenha sido enviado.
+            force: Envia mesmo que o relatório de hoje já tenha sido enviado ou que ainda não seja a hora.
             persist: Grava o estado e regista as apostas (False no --dry-run).
 
         Returns:
             True se o relatório foi enviado.
         """
-        today = now.astimezone(ZoneInfo(self.settings.timezone)).date()
+        local = now.astimezone(ZoneInfo(self.settings.timezone))
+        today = local.date()
         if self.store.meta.get("last_report") == today.isoformat() and not force:
             log.info("O relatório de %s já foi enviado", today)
+            return False
+        if local.hour < self.settings.report_hour and not force:  # o cron externo acorda o bot a toda a hora
+            log.info("Ainda não são %02d:00 em %s: a análise do dia fica para depois", self.settings.report_hour,
+                     self.settings.timezone)
             return False
         candidates, analysed, warnings, all_results = [], 0, [], []
         for league in self.settings.leagues:
@@ -95,7 +100,10 @@ class DailyAnalysis:
         results = self.results.load(league.code, today)
         if not results:
             return LeagueScan([], 0, [], [f"{league.name}: sem resultados históricos"])
-        fitted = self.model.fit(results, today)
+        try:
+            fitted = self.model.fit(results, today)
+        except ValueError:  # ex.: início de época sem jogos anteriores a hoje
+            return LeagueScan([], 0, results, [f"{league.name}: sem jogos para estimar o modelo"])
         current = season_code(today)
         patterns = PatternAnalyzer([r for r in results if season_code(r.day) == current], results)
         events, warnings = self._events(league, now)

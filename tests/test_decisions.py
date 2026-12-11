@@ -22,7 +22,7 @@ from betai.results import MatchResult
 from betai.tracker import PickHistory, StateStore
 from betai.value import ValueBet, ValueFinder, bookmaker_margin, fair_probabilities, kelly
 
-NOW = datetime(2026, 12, 11, 8, 0, tzinfo=UTC)
+NOW = datetime(2026, 12, 11, 9, 5, tzinfo=UTC)
 
 
 class ScriptedLLM:
@@ -211,7 +211,7 @@ def test_report_with_bankroll():
     assert "💰 Stake: 1,8% da banca (3,50 €)" in text
     assert "VVEVVV (5V 1E 0D em casa)" in text and "🔁 Últimos confrontos: 01/03/2026 A 1-0 B" in text
     assert "📰 Capitão volta" in text and "🧠 Forma muito superior." in text and "⚠️ Dérbi" in text
-    assert "11/12 18:00" in text  # 18:00 UTC = 18:00 em Lisboa no inverno
+    assert "11/12 19:05" in text  # 19:05 UTC = 19:05 em Lisboa no inverno
     assert "🚫 Retiradas pela análise de notícias" in text and "Aposta só o que podes perder" in text
 
 
@@ -351,3 +351,19 @@ def test_dry_run_does_not_save(tmp_path):
     daily, notifier, _, _ = analysis(tmp_path, EVENTS)
     assert daily.run(NOW, force=True, persist=False) is True
     assert notifier.sent and not (tmp_path / "state.json").exists()
+
+
+def test_report_waits_for_the_report_hour_then_runs_once(tmp_path):
+    daily, notifier, _, store = analysis(tmp_path, EVENTS)
+    early = datetime(2026, 12, 11, 8, 50, tzinfo=UTC)  # 08:50 em Lisboa (inverno)
+    assert daily.run(early) is False and notifier.sent == []
+    assert daily.run(early, force=True) is True
+    summer, summer_notifier, _, _ = analysis(tmp_path / "summer", {})
+    assert summer.run(datetime(2027, 6, 1, 7, 55, tzinfo=UTC)) is False  # 08:55 em Lisboa (verão)
+    assert summer.run(datetime(2027, 6, 1, 8, 5, tzinfo=UTC)) is True   # 09:05
+
+
+def test_league_without_games_before_today_is_a_warning_not_a_crash(tmp_path):
+    daily, notifier, _, _ = analysis(tmp_path, EVENTS)
+    assert daily.run(datetime(2026, 8, 1, 9, 5, tzinfo=UTC)) is True  # antes do 1.º jogo da época sintética
+    assert "sem jogos para estimar o modelo" in "\n".join(notifier.sent[0])

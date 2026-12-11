@@ -1,9 +1,0 @@
-[Unit]
-Description=Betting-AI: análise diária de apostas
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-WorkingDirectory=%h/Documents/TEST_AI/Betting-AI/src
-ExecStart=%h/Documents/TEST_AI/Betting-AI/.venv/bin/python -m betai.main

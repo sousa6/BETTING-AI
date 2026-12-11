@@ -132,7 +132,7 @@ def test_evening_report_lists_each_bet_and_the_day_totals():
 
 def test_evening_report_without_bets():
     text = "\n".join(ReportBuilder().build_evening(evening([])))
-    assert "Hoje não houve apostas sugeridas." in text
+    assert "Hoje não houve jogos com apostas sugeridas." in text
 
 
 def test_performance_analyst_needs_settled_bets_and_survives_failures():
@@ -171,3 +171,22 @@ def test_morning_settles_pending_bets_from_previous_days(tmp_path):
         lg.__class__(**{**lg.__dict__, "espn_league": "eng.1"}) for lg in daily.settings.leagues)})
     daily.run(datetime(2026, 12, 11, 9, 5, tzinfo=UTC))
     assert yesterday["status"] == "won"
+
+
+def test_evening_shows_the_games_played_today_whatever_report_suggested_them(tmp_path):
+    daily, notifier, _, store = analysis(tmp_path, {})
+    daily.scores = FakeScores({})
+    yesterday_report = pick("Levante", "Alaves", "2", kickoff=datetime(2026, 12, 12, 13, 0, tzinfo=UTC))
+    today_report_tomorrow = pick("Lyon", "Nice", "1", kickoff=datetime(2026, 12, 13, 13, 0, tzinfo=UTC),
+                                 day=date(2026, 12, 12))
+    store.picks += [yesterday_report, today_report_tomorrow]
+    assert daily.run(datetime(2026, 12, 12, 23, 40, tzinfo=UTC)) is True  # sem relatório hoje, mas há jogos
+    text = "\n".join(notifier.sent[-1])
+    assert "Levante - Alaves" in text and "Lyon - Nice" not in text
+
+
+def test_played_on_uses_the_local_date():
+    late = pick("A", "B", "1", kickoff=datetime(2026, 7, 1, 23, 30, tzinfo=UTC))  # 00:30 de 2/7 em Lisboa (verão)
+    history = PickHistory([late])
+    assert history.played_on(date(2026, 7, 2), "Europe/Lisbon") == [late]
+    assert history.played_on(date(2026, 7, 1), "Europe/Lisbon") == []

@@ -127,6 +127,8 @@ class ValueFinder:
     def finalize(self, bets: list[ValueBet], fillers: list[ValueBet] | None = None) -> list[ValueBet]:
         """Stakes finais: retira as desaconselhadas, reduz as de cautela, aplica os limites e ordena por valor.
 
+        A stake de uma aposta com valor fica entre a de complemento (filler_stake, reduzida pela cautela) e max_stake.
+
         Se ficarem menos de min_picks apostas com valor, junta as melhores de complemento (não desaconselhadas,
         de jogos ainda sem aposta), com a stake de complemento. A exposição total do dia nunca passa
         max_daily_exposure (as stakes são reduzidas na mesma proporção).
@@ -136,9 +138,10 @@ class ValueFinder:
         for bet in bets:
             if bet.verdict == "avoid":
                 continue
-            stake = min(bet.stake * (r.caution_factor if bet.verdict == "caution" else 1.0), r.max_stake)
-            if stake >= r.min_stake:
-                kept.append(replace(bet, stake=stake))
+            factor = r.caution_factor if bet.verdict == "caution" else 1.0
+            # uma aposta com valor nunca fica abaixo da stake de complemento (nem é trocada por uma sem valor)
+            stake = max(min(bet.stake * factor, r.max_stake), r.filler_stake * factor)
+            kept.append(replace(bet, stake=stake))
         kept = sorted(kept, key=lambda b: b.edge, reverse=True)[: r.max_picks]
         used = {(b.home, b.away) for b in kept}
         for extra in sorted(fillers or [], key=lambda b: b.edge, reverse=True):

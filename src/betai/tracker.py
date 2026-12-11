@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .results import MatchResult
 from .scores import EspnScores
@@ -112,9 +113,11 @@ class PickHistory:
                 settled += 1
         return settled
 
-    def of_day(self, day: date) -> list[dict]:
-        """Apostas sugeridas no relatório desse dia."""
-        return [p for p in self.picks if p["date"] == day.isoformat()]
+    def played_on(self, day: date, timezone: str) -> list[dict]:
+        """Apostas cujos jogos se jogam nesse dia (hora local), seja qual for o relatório que as sugeriu."""
+        tz = ZoneInfo(timezone)
+        return sorted((p for p in self.picks if datetime.fromisoformat(p["kickoff"]).astimezone(tz).date() == day),
+                      key=lambda p: p["kickoff"])
 
     def settle(self, results: list[MatchResult]) -> int:
         """Liquida as apostas pendentes cujo resultado já está nos dados. Devolve quantas foram liquidadas."""

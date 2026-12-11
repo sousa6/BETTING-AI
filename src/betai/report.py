@@ -62,7 +62,7 @@ class EveningReport:
 
     Attributes:
         day: Dia.
-        picks: Apostas do relatório da manhã, já liquidadas quando há resultado.
+        picks: Apostas dos jogos jogados nesse dia, já liquidadas quando há resultado.
         day_totals: Totais do dia.
         value_totals: Totais só das apostas com valor.
         filler_totals: Totais só das de complemento.
@@ -178,7 +178,7 @@ class ReportBuilder:
         """Mensagens da análise de performance do fim do dia."""
         head = [f"🌙 Betting-AI · performance de {report.day:%d/%m/%Y}"]
         if not report.picks:
-            head.append("Hoje não houve apostas sugeridas.")
+            head.append("Hoje não houve jogos com apostas sugeridas.")
             return self._split(["\n".join(head)])
         lines = []
         for pick in report.picks:

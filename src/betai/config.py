@@ -52,7 +52,6 @@ class StakeSettings:
     min_probability: float = 0.2
     max_disagreement: float = 0.15
     kelly_fraction: float = 0.25
-    min_stake: float = 0.005
     max_stake: float = 0.03
     max_daily_exposure: float = 0.10
     max_picks: int = 6

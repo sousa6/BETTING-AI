@@ -417,3 +417,12 @@ def test_daily_run_always_suggests_at_least_three_when_there_are_games(tmp_path)
     assert len(store.picks) >= 3
     assert "🔸 Aposta de complemento" in text and "de complemento)" in text
     assert len(news.calls) >= 3  # as de complemento também passam pelas notícias e pela análise
+
+
+def test_value_bets_are_never_dropped_for_a_small_stake():
+    finder = ValueFinder(StakeSettings(min_picks=3, filler_stake=0.005, caution_factor=0.5))
+    small = [bet(0.05, 0.004, "caution", home="Small1"), bet(0.045, 0.001, home="Small2")]
+    final = finder.finalize(small, [filler("NoValue", -0.04)])
+    assert [b.home for b in final] == ["Small1", "Small2", "NoValue"]
+    assert [b.stake for b in final] == [0.0025, 0.005, 0.005]  # mínimo = stake de complemento (× cautela)
+    assert [b.filler for b in final] == [False, False, True]

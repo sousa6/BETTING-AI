@@ -48,13 +48,12 @@ stake:
   min_probability: 0.2
   max_disagreement: 0.15  # modelo e mercado a discordar mais de 15 pontos = falta informação ao modelo → ignora
   kelly_fraction: 0.25    # 1/4 de Kelly (Kelly completa é demasiado agressiva com probabilidades estimadas)
-  min_stake: 0.005        # abaixo de 0,5% da banca não vale a pena
   max_stake: 0.03         # nunca mais de 3% da banca numa aposta
   max_daily_exposure: 0.10  # nunca mais de 10% da banca no total do dia
   max_picks: 6
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
   min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
-  filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca)
+  filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 8

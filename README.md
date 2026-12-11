@@ -26,11 +26,12 @@ do mercado seria apostar muitas vezes contra informação que o modelo não tem.
 
 ### Stake
 Kelly completa: `f = (p × odd − 1) / (odd − 1)`. Usa-se 1/4 (as probabilidades são estimativas e a Kelly completa
-arrisca demais quando estão erradas), com mínimo 0,5%, máximo 3% por aposta e 10% no total do dia (as stakes são
+arrisca demais quando estão erradas), com mínimo 0,5% (`filler_stake`), máximo 3% por aposta e 10% no total do dia (as stakes são
 reduzidas na mesma proporção). Com `bankroll_eur` no `config.yaml`, o relatório mostra também os euros.
 
 ### Performance do fim do dia
-A partir das 23:30 de Lisboa (`evening_report_time`), a primeira execução liquida as apostas do dia com o placar
+A partir das 23:30 de Lisboa (`evening_report_time`), a primeira execução liquida as apostas dos jogos jogados
+nesse dia (sugeridas no relatório desse dia ou num anterior, já que a manhã olha para as 24 h seguintes) com o placar
 público da ESPN (resultado minutos depois do fim, sem chave) e envia a performance: cada aposta (✅/❌/⏳, resultado,
 lucro em % e €), o total do dia (separando as de valor das de complemento 🔸), os últimos 30 dias, o total e um
 comentário curto do LLM. Jogos ainda sem resultado ficam ⏳ e são liquidados na execução seguinte.

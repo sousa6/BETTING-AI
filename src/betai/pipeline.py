@@ -84,15 +84,21 @@ class DailyAnalysis:
         return self._morning(now, local, force, persist)
 
     def _evening(self, now: datetime, today: date, force: bool, persist: bool) -> bool:
-        """Liquida as apostas do dia pelo placar e envia a performance (só se houve relatório de manhã)."""
-        if not force and (self.store.meta.get("last_evening") == today.isoformat()
-                          or self.store.meta.get("last_report") != today.isoformat()):
-            log.info("Performance de %s: já enviada ou sem relatório da manhã", today)
+        """Liquida pelo placar as apostas dos jogos de hoje e envia a performance.
+
+        Entram os jogos jogados hoje, sugeridos no relatório de hoje ou num anterior (ex.: um jogo das 13:00 que
+        estava nas 24 h do relatório de ontem). Só envia se houve relatório hoje ou se há jogos com apostas hoje.
+        """
+        if not force and self.store.meta.get("last_evening") == today.isoformat():
+            log.info("A performance de %s já foi enviada", today)
+            return False
+        picks = self.history.played_on(today, self.settings.timezone)
+        if not force and not picks and self.store.meta.get("last_report") != today.isoformat():
+            log.info("Performance de %s: sem relatório nem jogos com apostas hoje", today)
             return False
         if self.scores:
             espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
             log.info("%d apostas liquidadas pelo placar", self.history.settle_live(self.scores, espn, now))
-        picks = self.history.of_day(today)
         report = EveningReport(
             today, picks, summarise(picks), summarise([p for p in picks if not p.get("filler")]),
             summarise([p for p in picks if p.get("filler")]), recent=self.history.performance(today, 30),

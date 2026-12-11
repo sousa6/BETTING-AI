@@ -13,6 +13,7 @@ reproduzir esses preços, e lê-se a probabilidade na matriz de resultados que d
 
 from __future__ import annotations
 
+import bisect
 import json
 import logging
 import math
@@ -24,7 +25,7 @@ import requests
 
 from .fair import devig_power
 from .http import DEFAULT_TIMEOUT
-from .model import Probabilities, score_matrix
+from .model import Probabilities, dixon_coles, score_matrix
 
 log = logging.getLogger(__name__)
 
@@ -184,27 +185,89 @@ def over_probability(totals: dict[int, float], point: float) -> float:
     return wins / (wins + losses) if wins + losses else 0.0
 
 
+class ComPoisson:
+    """Distribuição de Conway-Maxwell-Poisson dos golos de uma equipa, dada a média.
+
+    P(k) ∝ taxa^k / (k!)^nu: com nu = 1 é a Poisson; com nu > 1 os golos variam menos à volta da média. Nas odds de
+    fecho da Pinnacle (13 241 jogos, 2019/20–2025/26) a Poisson exagerava as goleadas do favorito (vence por 3 ou
+    mais: 0,88 do previsto), as ambas marcam e os jogos com 5 ou mais golos; com nu = 1,15 (e rho = −0,04) esses
+    desvios quase desaparecem nas épocas de teste e a perda logarítmica dos mercados derivados baixa.
+
+    A taxa que dá cada média é interpolada numa tabela calculada uma vez (em escala log).
+    """
+
+    def __init__(self, nu: float, max_goals: int, points: int = 600) -> None:
+        """Prepara a tabela taxa → média para goals de 0 a max_goals (a cauda é somada até max_goals + 15)."""
+        self.nu = nu
+        self.max_goals = max_goals
+        self._log_fact = [math.lgamma(k + 1) for k in range(max_goals + 16)]
+        low, high = math.log(0.01), math.log(40.0)
+        self._log_rates = [low + i * (high - low) / (points - 1) for i in range(points)]
+        self._log_means = [math.log(self._mean(r)) for r in self._log_rates]
+
+    def _weights(self, log_rate: float) -> list[float]:
+        """Probabilidades de 0, 1, 2… golos (com a cauda), para a taxa dada."""
+        logs = [k * log_rate - self.nu * f for k, f in enumerate(self._log_fact)]
+        top = max(logs)
+        weights = [math.exp(v - top) for v in logs]
+        total = sum(weights)
+        return [w / total for w in weights]
+
+    def _mean(self, log_rate: float) -> float:
+        """Média de golos para a taxa dada."""
+        return sum(k * w for k, w in enumerate(self._weights(log_rate)))
+
+    def pmf(self, mean: float) -> list[float]:
+        """P(0), …, P(max_goals) para a média dada (interpolação linear em log)."""
+        target = math.log(min(max(mean, 0.011), 35.0))
+        index = min(max(bisect.bisect_left(self._log_means, target), 1), len(self._log_means) - 1)
+        x0, x1 = self._log_means[index - 1], self._log_means[index]
+        y0, y1 = self._log_rates[index - 1], self._log_rates[index]
+        log_rate = y0 + (y1 - y0) * (target - x0) / (x1 - x0)
+        return self._weights(log_rate)[: self.max_goals + 1]
+
+
 class ImpliedGoals:
     """Converte os preços justos de um jogo em probabilidades de todos os mercados.
 
-    Ajusta os golos esperados (casa, fora) para que o Poisson com Dixon-Coles reproduza o resultado final e todas as
-    linhas de golos da referência (de meio golo, inteiras ou de quarto, ver over_probability). O resultado final e
-    as linhas de meio golo ficam exatamente os da referência; o resto (outras linhas, handicap, intervalo, ambas
-    marcam) sai da matriz ajustada.
+    Ajusta os golos esperados (casa, fora) para que a distribuição de golos (Conway-Maxwell-Poisson com Dixon-Coles,
+    ver ComPoisson) reproduza o resultado final e todas as linhas de golos da referência (de meio golo, inteiras ou
+    de quarto, ver over_probability). O resultado final e as linhas de meio golo ficam exatamente os da referência;
+    o resto (outras linhas, handicap, intervalo, ambas marcam) sai da matriz ajustada.
 
     Sem nenhuma linha de golos, o resultado final não diz quantos golos haverá (um 70% de vitória tanto dá 1-0 como
     4-2): nesse caso só o resultado final tem referência, e os outros mercados ficam sem ela (ver value.py).
     """
 
-    def __init__(self, rho: float, half_time_share: tuple[float, float], max_goals: int = 10) -> None:
-        """Usa a correção de Dixon-Coles e a fração de golos na 1.ª parte do modelo da liga."""
+    RHO = -0.04  # correção de Dixon-Coles medida com nu = 1,15 (ver ComPoisson)
+    NU = 1.15
+
+    def __init__(self, rho: float, half_time_share: tuple[float, float], max_goals: int = 10,
+                 nu: float = NU) -> None:
+        """Cria o ajuste.
+
+        Args:
+            rho: Correção de Dixon-Coles (ImpliedGoals.RHO é a medida nas odds da Pinnacle).
+            half_time_share: Fração dos golos marcados na 1.ª parte (do modelo da liga).
+            max_goals: Golos máximos de cada equipa na matriz.
+            nu: Dispersão dos golos (1 = Poisson; ver ComPoisson).
+        """
         self.rho = rho
         self.half_time_share = half_time_share
         self.max_goals = max_goals
+        self.goals = ComPoisson(nu, max_goals)
+
+    def matrix(self, lam: float, mu: float) -> dict[tuple[int, int], float]:
+        """Matriz de resultados finais para os golos esperados (casa, fora), normalizada."""
+        home_p, away_p = self.goals.pmf(lam), self.goals.pmf(mu)
+        cells = {(i, j): ph * pa * dixon_coles(i, j, lam, mu, self.rho)
+                 for i, ph in enumerate(home_p) for j, pa in enumerate(away_p)}
+        total = sum(cells.values())
+        return {k: v / total for k, v in cells.items()}
 
     def _error(self, lam: float, mu: float, line: SharpLine) -> float:
         """Soma dos quadrados das diferenças para os preços da referência."""
-        matrix = score_matrix(lam, mu, self.rho, self.max_goals)
+        matrix = self.matrix(lam, mu)
         home = sum(v for (i, j), v in matrix.items() if i > j)
         draw = sum(v for (i, j), v in matrix.items() if i == j)
         error = (home - line.result["1"]) ** 2 + (draw - line.result["X"]) ** 2 + \
@@ -237,7 +300,7 @@ class ImpliedGoals:
     def probabilities(self, line: SharpLine, start: tuple[float, float] = (1.4, 1.1)) -> Probabilities:
         """Probabilidades do jogo segundo a referência (ver a classe)."""
         lam, mu = self.fit(line, start)
-        matrix = score_matrix(lam, mu, self.rho, self.max_goals)
+        matrix = self.matrix(lam, mu)
         home_share, away_share = self.half_time_share
         exact = {("1x2", key): p for key, p in line.result.items()}
         for point, probs in line.totals.items():
@@ -251,5 +314,5 @@ class ImpliedGoals:
             btts=sum(v for (i, j), v in matrix.items() if i > 0 and j > 0), expected_home=lam, expected_away=mu,
             full_time=matrix if with_goals else None,
             half_time=score_matrix(lam * home_share, mu * away_share, 0.0, self.max_goals) if with_goals else None,
-            exact=exact,
+            exact=exact, goal_lines=tuple(sorted(line.totals)),
         )

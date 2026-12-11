@@ -100,6 +100,7 @@ class ValueBet:
     high: bool = False
     reference_probability: float | None = None
     alternatives: dict[str, float] = field(default_factory=dict)
+    required_edge: float | None = None
 
     @property
     def selection_label(self) -> str:
@@ -157,6 +158,9 @@ class ValueFinder:
                 probability, model_p, reference_p = self._probability(prediction, sel, fair[sel.key], reference)
                 if probability is None or probability < r.high_probability:
                     continue
+                if self.derived(sel, reference) and (self._unreliable(sel, reference)
+                                                     or probability * sel.odds - 1 > r.derived_max_edge):
+                    continue
                 bet = ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, fair[sel.key],
                                probability, probability * sel.odds - 1, prediction=prediction, market=sel.market,
                                label=sel.label, high=True, reference_probability=reference_p)
@@ -179,10 +183,45 @@ class ValueFinder:
             return None, model_p or 0.0, None
         return r.model_weight * model_p + (1 - r.model_weight) * market_p, model_p, None
 
+    @staticmethod
+    def derived(sel: Selection, reference: Probabilities | None) -> bool:
+        """Se a probabilidade da seleção sai do ajuste aos preços da Pinnacle e não de um preço dela.
+
+        O resultado final e as linhas de golos da Pinnacle são preços dela; handicap, intervalo, ambas marcam e as
+        outras linhas de golos são derivados (ver sharp.ImpliedGoals). Sem matriz na referência (jogo sem linha de
+        golos), a seleção usa a estimativa sem referência e não é derivada.
+        """
+        return reference is not None and sel.market != "1x2" and (sel.market, sel.key) not in (reference.exact or {}) \
+            and reference.probability(sel.market, sel.key) is not None
+
+    def _unreliable(self, sel: Selection, reference: Probabilities) -> bool:
+        """Seleções derivadas onde o ajuste erra demasiado para as margens da Betclic e da Betano.
+
+        Medido nas odds de fecho da Pinnacle (2019/20–2025/26): com um favorito forte (≥ 60%), o handicap "o
+        favorito vence por 2 ou mais / 3 ou mais" sai até 9% acima do handicap asiático da própria Pinnacle; e as
+        linhas de golos longe da linha da referência dependem só da forma da distribuição.
+        """
+        r = self.rules
+        if sel.market == "handicap":
+            line, side = sel.key.split("|")
+            favourite_home = reference.home >= reference.away
+            favourite_by_more = (favourite_home and int(line) < 0 and side == "1") or \
+                (not favourite_home and int(line) > 0 and side == "2")
+            return favourite_by_more and max(reference.home, reference.away) >= r.derived_max_favourite
+        if sel.market == "totals" and reference.goal_lines:
+            point = float(sel.key[1:])
+            return min(abs(point - line) for line in reference.goal_lines) > r.derived_max_line_distance
+        return False
+
     def _evaluate(self, league: str, code: str, event: OddsEvent, home: str, away: str, prediction: Probabilities,
                   sel: Selection, market_p: float, relaxed: bool,
                   reference: Probabilities | None = None) -> ValueBet | None:
-        """Aplica os filtros a uma seleção; devolve a aposta (com a stake de Kelly) ou None."""
+        """Aplica os filtros a uma seleção; devolve a aposta (com a stake de Kelly) ou None.
+
+        As seleções derivadas (ver derived) exigem mais valor (derived_min_edge, que cobre o erro do ajuste) e são
+        descartadas acima de derived_max_edge: um valor assim nos mercados derivados é quase sempre erro do ajuste
+        (o erro raro mais alto medido dá 14–19%), não da casa.
+        """
         r = self.rules
         if not r.min_odds <= sel.odds <= r.max_odds:
             return None
@@ -190,12 +229,16 @@ class ValueFinder:
         if probability is None:
             return None
         edge = probability * sel.odds - 1
-        if not relaxed and (probability < r.min_probability or edge < r.min_edge):
+        derived = self.derived(sel, reference)
+        if derived and (self._unreliable(sel, reference) or edge > r.derived_max_edge):  # type: ignore[arg-type]
+            return None
+        required = r.derived_min_edge if derived else r.min_edge
+        if not relaxed and (probability < r.min_probability or edge < required):
             return None
         return ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, market_p, probability, edge,
                         stake=r.filler_stake if relaxed else r.kelly_fraction * kelly(probability, sel.odds),
                         prediction=prediction, filler=relaxed, market=sel.market, label=sel.label,
-                        reference_probability=reference_p)
+                        reference_probability=reference_p, required_edge=required)
 
     def finalize(self, bets: list[ValueBet], fillers: list[ValueBet] | None = None, already: int = 0,
                  already_stake: float = 0.0) -> list[ValueBet]:

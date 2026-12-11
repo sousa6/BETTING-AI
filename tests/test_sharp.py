@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -357,3 +358,69 @@ def test_bet_block_shows_where_and_the_fair_price_or_that_it_is_missing():
     bet.reference_probability, bet.alternatives = None, {}
     text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
     assert "Sem odds da Pinnacle" in text and "Na Betclic" in text
+
+
+# ---------- distribuição dos golos e mercados derivados ----------
+
+def test_com_poisson_keeps_the_mean_and_with_nu_one_is_the_poisson():
+    from betai.sharp import ComPoisson
+    poisson = ComPoisson(1.0, 10).pmf(1.6)
+    assert poisson[2] == pytest.approx(math.exp(-1.6) * 1.6 ** 2 / 2, rel=2e-3)
+    for mean in (0.4, 1.3, 2.7):
+        tight = ComPoisson(1.15, 12).pmf(mean)
+        assert sum(k * p for k, p in enumerate(tight)) == pytest.approx(mean, rel=5e-3)
+        variance = sum((k - mean) ** 2 * p for k, p in enumerate(tight))
+        assert variance < mean  # com nu > 1 os golos variam menos do que na Poisson
+
+
+def derived_book(market: str, keys_odds: dict[str, float]) -> list[MarketBook]:
+    return [MarketBook(market, tuple(Selection(market, k, k, o) for k, o in keys_odds.items()))]
+
+
+def reference_for(result=(0.72, 0.17, 0.11), point=3.0, over=0.5) -> Probabilities:
+    return ImpliedGoals(ImpliedGoals.RHO, (0.45, 0.45)).probabilities(
+        sharp_line(result, {point: {"O": over, "U": 1 - over}}))
+
+
+def test_handicap_favourite_by_two_or_more_is_refused_with_a_strong_favourite_but_not_the_other_side():
+    finder = ValueFinder(StakeSettings(min_edge=0.0, min_probability=0.0, max_odds=10))
+    ref = reference_for()
+    model = probs(0.6, 0.25, 0.15)
+    for key, allowed in (("-1|1", False), ("-2|1", False), ("-1|2", True), ("-2|2", True)):
+        p = ref.probability("handicap", key)
+        books = derived_book("handicap", {key: round(1.12 / p, 2)})  # +12%: dentro do limite de 15%
+        bet = finder.best_bet("Liga", "P1", event(odds=(1.01, 30, 50)), "A", "B", model, books=books, reference=ref)
+        assert (bet is not None and bet.market == "handicap") is allowed, key
+    weaker = reference_for((0.52, 0.26, 0.22), 2.5)
+    p = weaker.probability("handicap", "-1|1")
+    books = derived_book("handicap", {"-1|1": round(1.10 / p, 2)})
+    bet = finder.best_bet("Liga", "P1", event(odds=(1.01, 30, 50)), "A", "B", model, books=books, reference=weaker)
+    assert bet is not None and bet.market == "handicap"  # favorito abaixo de 60%: entra
+
+
+def test_derived_markets_need_five_percent_refuse_too_good_values_and_far_goal_lines():
+    finder = ValueFinder(StakeSettings(min_edge=0.02, min_probability=0.0, max_odds=10))
+    ref = reference_for((0.45, 0.28, 0.27), 2.5, 0.5)
+    model = probs(0.45, 0.28, 0.27)
+    plain_event = event(odds=(1.01, 30, 50))
+
+    def best(market, key, edge):
+        books = derived_book(market, {key: round((1 + edge) / ref.probability(market, key), 3)})
+        return finder.best_bet("Liga", "P1", plain_event, "A", "B", model, books=books, reference=ref)
+
+    assert best("btts", "Y", 0.03) is None  # 3% chega num preço da Pinnacle, não num derivado
+    assert best("btts", "Y", 0.07).required_edge == 0.05
+    assert best("btts", "Y", 0.25) is None  # valor grande demais: erro do ajuste, não da casa
+    assert best("totals", "O3.5", 0.07) is not None and best("totals", "O4.5", 0.07) is None  # 2 golos da linha
+    exact = best("totals", "O2.5", 0.03)  # a linha da própria Pinnacle: basta o mínimo normal
+    assert exact is not None and exact.required_edge == 0.02
+    relaxed = finder.best_bet("Liga", "P1", plain_event, "A", "B", model, relaxed=True, reference=ref,
+                              books=derived_book("btts", {"Y": round(1.4 / ref.probability("btts", "Y"), 3)}))
+    assert relaxed is None or relaxed.market != "btts"  # nem como complemento
+
+
+def test_minimum_odds_line_uses_the_edge_the_bet_needed():
+    bet = reviewed_bet()
+    bet.reference_probability, bet.required_edge = bet.probability, 0.05
+    text = plain(ReportBuilder().bet_block(0, bet, NOW.date()))
+    assert f"aposta só a {1.05 / bet.probability:.2f}".replace(".", ",") in text

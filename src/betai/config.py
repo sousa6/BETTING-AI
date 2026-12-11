@@ -63,6 +63,10 @@ class StakeSettings:
     high_probability: float = 0.60
     high_probability_min_odds: float = 1.45
     high_probability_max: int = 5
+    derived_min_edge: float = 0.05
+    derived_max_edge: float = 0.15
+    derived_max_favourite: float = 0.60
+    derived_max_line_distance: float = 1.0
 
 
 @dataclass(frozen=True)

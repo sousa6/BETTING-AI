@@ -38,6 +38,7 @@ class Probabilities:
         half_time: Matriz de resultados ao intervalo.
         exact: Probabilidades conhecidas diretamente, que prevalecem sobre a matriz ({(mercado, seleção): p}; ex.:
             as linhas de golos da Pinnacle, ver sharp.py).
+        goal_lines: Linhas de golos da referência usadas no ajuste (ex.: (2.5,) ou (3.25,)); vazio sem referência.
     """
 
     home: float
@@ -50,6 +51,7 @@ class Probabilities:
     full_time: dict[tuple[int, int], float] | None = None
     half_time: dict[tuple[int, int], float] | None = None
     exact: dict[tuple[str, str], float] | None = None
+    goal_lines: tuple[float, ...] = ()
 
     def outcome(self, selection: str) -> float:
         """Probabilidade de "1", "X" ou "2"."""
@@ -120,7 +122,8 @@ def score_matrix(lam: float, mu: float, rho: float, max_goals: int) -> dict[tupl
     """Probabilidade de cada resultado (Poisson independente + correção de Dixon-Coles), normalizada."""
     home_p = [_poisson(lam, k) for k in range(max_goals + 1)]
     away_p = [_poisson(mu, k) for k in range(max_goals + 1)]
-    cells = {(i, j): ph * pa * _tau(i, j, lam, mu, rho) for i, ph in enumerate(home_p) for j, pa in enumerate(away_p)}
+    cells = {(i, j): ph * pa * dixon_coles(i, j, lam, mu, rho)
+             for i, ph in enumerate(home_p) for j, pa in enumerate(away_p)}
     total = sum(cells.values())
     return {k: v / total for k, v in cells.items()}
 
@@ -130,7 +133,7 @@ def _poisson(lam: float, k: int) -> float:
     return math.exp(-lam) * lam**k / math.factorial(k)
 
 
-def _tau(i: int, j: int, lam: float, mu: float, rho: float) -> float:
+def dixon_coles(i: int, j: int, lam: float, mu: float, rho: float) -> float:
     """Correção de Dixon-Coles para os resultados com 0 ou 1 golos de cada lado (nunca negativa)."""
     factor = {(0, 0): 1 - lam * mu * rho, (0, 1): 1 + lam * rho, (1, 0): 1 + mu * rho, (1, 1): 1 - rho}.get((i, j), 1)
     return max(factor, 0.0)

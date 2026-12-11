@@ -134,7 +134,8 @@ class ReportBuilder:
             return "⚖️ <i>Sem odds da Pinnacle: hipótese estimada pelo nosso modelo</i>"
         line = f"⚖️ Odd justa {_odds(1 / bet.probability)} (Pinnacle sem margem)"
         if not bet.filler and not bet.high:
-            line += f" · aposta só a <b>{_odds((1 + self.min_edge) / bet.probability)}</b> ou mais"
+            required = self.min_edge if bet.required_edge is None else bet.required_edge
+            line += f" · aposta só a <b>{_odds((1 + required) / bet.probability)}</b> ou mais"
         return line
 
     # ------------------------------------------------------------ partes comuns

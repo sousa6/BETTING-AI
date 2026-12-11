@@ -242,7 +242,7 @@ class DailyAnalysis:
         events, warnings = self._events(league, window)
         lines = self._reference_lines(league, window, warnings) if events else []  # sem jogos, não gasta créditos
         names = self._names(league, events, lines, fitted)
-        implied = ImpliedGoals(fitted.rho, fitted.half_time_share, fitted.max_goals)
+        implied = ImpliedGoals(ImpliedGoals.RHO, fitted.half_time_share, fitted.max_goals)
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
         high: dict[tuple[str, str], ValueBet] = {}

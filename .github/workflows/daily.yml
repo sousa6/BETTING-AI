@@ -1,0 +1,39 @@
+name: Betting-AI
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # todos os dias às 08:00 UTC (08:00 em Lisboa no inverno, 09:00 no verão)
+  workflow_dispatch:
+
+concurrency:
+  group: betting-ai
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Análise do dia
+        working-directory: src
+        run: python -m betai.main
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      - name: Guardar o estado (apostas e nomes das equipas)
+        run: |
+          git config user.name "betting-ai-bot"
+          git config user.email "betting-ai-bot@users.noreply.github.com"
+          git add state/
+          git diff --cached --quiet || (git commit -m "chore: atualizar estado [skip ci]" && git push)

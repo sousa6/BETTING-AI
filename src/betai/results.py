@@ -1,0 +1,129 @@
+"""Resultados históricos das ligas (football-data.co.uk: CSV grátis com golos, xG e odds de fecho)."""
+
+from __future__ import annotations
+
+import csv
+import io
+import logging
+from dataclasses import dataclass
+from datetime import date, datetime
+
+import requests
+
+from .http import DEFAULT_TIMEOUT
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """Um jogo terminado.
+
+    Attributes:
+        league: Código da divisão ("P1").
+        day: Data do jogo.
+        home: Equipa da casa (nome do football-data).
+        away: Equipa de fora.
+        home_goals: Golos da equipa da casa.
+        away_goals: Golos da equipa de fora.
+        home_xg: Golos esperados da casa, se o ficheiro os tiver.
+        away_xg: Golos esperados de fora.
+    """
+
+    league: str
+    day: date
+    home: str
+    away: str
+    home_goals: int
+    away_goals: int
+    home_xg: float | None = None
+    away_xg: float | None = None
+
+    @property
+    def outcome(self) -> str:
+        """Resultado: "1" (vitória da casa), "X" (empate) ou "2" (vitória de fora)."""
+        if self.home_goals > self.away_goals:
+            return "1"
+        return "X" if self.home_goals == self.away_goals else "2"
+
+
+def season_code(day: date, back: int = 0) -> str:
+    """Código da época do football-data ("2627" para 2026/27); as épocas começam em julho.
+
+    Args:
+        day: Dia de referência.
+        back: Quantas épocas para trás (0 = a atual).
+    """
+    start = (day.year if day.month >= 7 else day.year - 1) - back
+    return f"{start % 100:02d}{(start + 1) % 100:02d}"
+
+
+def _float(value: str | None) -> float | None:
+    """Número de uma célula do CSV (None se vazia ou inválida)."""
+    try:
+        return float(value) if value not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _day(value: str) -> date | None:
+    """Data "dd/mm/aaaa" ou "dd/mm/aa"."""
+    for fmt in ("%d/%m/%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(value.strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def parse_results(text: str, league: str) -> list[MatchResult]:
+    """Converte o CSV de uma divisão em jogos terminados (linhas incompletas são ignoradas).
+
+    Args:
+        text: Conteúdo do CSV.
+        league: Código da divisão.
+    """
+    results = []
+    for row in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
+        day = _day(row.get("Date") or "")
+        home_goals, away_goals = _float(row.get("FTHG")), _float(row.get("FTAG"))
+        if not day or not row.get("HomeTeam") or home_goals is None or away_goals is None:
+            continue
+        results.append(MatchResult(league, day, row["HomeTeam"].strip(), row["AwayTeam"].strip(), int(home_goals),
+                                   int(away_goals), _float(row.get("HxG")), _float(row.get("AxG"))))
+    return sorted(results, key=lambda r: r.day)
+
+
+class FootballDataSource:
+    """Descarrega os resultados da época atual (e das anteriores) de cada divisão."""
+
+    URL = "https://football-data.co.uk/mmz4281/{season}/{code}.csv"
+
+    def __init__(self, session: requests.Session, seasons_back: int = 1) -> None:
+        """Cria a fonte.
+
+        Args:
+            session: Sessão HTTP partilhada.
+            seasons_back: Épocas anteriores a incluir (dão força às equipas no início da época).
+        """
+        self.session = session
+        self.seasons_back = seasons_back
+
+    def load(self, code: str, today: date) -> list[MatchResult]:
+        """Jogos terminados da divisão, do mais antigo para o mais recente. Nunca lança exceção.
+
+        Args:
+            code: Código da divisão.
+            today: Dia de referência (define a época).
+        """
+        results: list[MatchResult] = []
+        for back in range(self.seasons_back, -1, -1):
+            url = self.URL.format(season=season_code(today, back), code=code)
+            try:
+                response = self.session.get(url, timeout=DEFAULT_TIMEOUT)
+                response.raise_for_status()
+            except requests.RequestException as exc:
+                log.warning("Resultados %s indisponíveis (%s): %s", code, url, exc)
+                continue
+            results += parse_results(response.content.decode("utf-8-sig", errors="replace"), code)
+        return results

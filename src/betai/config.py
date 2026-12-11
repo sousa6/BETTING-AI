@@ -1,0 +1,134 @@
+"""Configuração do Betting-AI: config.yaml (regras e ligas) + variáveis de ambiente (segredos)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+@dataclass(frozen=True)
+class League:
+    """Uma liga acompanhada.
+
+    Attributes:
+        name: Nome legível ("Liga Portugal").
+        code: Código da divisão no football-data.co.uk ("P1", "E0").
+        betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32).
+        news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
+    """
+
+    name: str
+    code: str
+    betclic_id: int
+    news_market: str = "en-GB"
+
+
+@dataclass(frozen=True)
+class ModelSettings:
+    """Parâmetros do modelo de golos (ver model.py)."""
+
+    half_life_days: float = 120.0
+    xg_weight: float = 0.4
+    prior_matches: float = 4.0
+    rho: float = -0.08
+    seasons_back: int = 1
+
+
+@dataclass(frozen=True)
+class StakeSettings:
+    """Regras de valor e de gestão da banca (ver value.py)."""
+
+    model_weight: float = 0.5
+    min_edge: float = 0.04
+    min_odds: float = 1.4
+    max_odds: float = 5.0
+    min_probability: float = 0.2
+    max_disagreement: float = 0.15
+    kelly_fraction: float = 0.25
+    min_stake: float = 0.005
+    max_stake: float = 0.03
+    max_daily_exposure: float = 0.10
+    max_picks: int = 6
+    caution_factor: float = 0.5
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Toda a configuração de uma execução."""
+
+    leagues: tuple[League, ...]
+    model: ModelSettings
+    stake: StakeSettings
+    horizon_hours: int = 24
+    timezone: str = "Europe/Lisbon"
+    bankroll_eur: float | None = None
+    max_analyses: int = 8
+    news_max_age_hours: int = 72
+    llm_model: str = "gpt-4o-mini"
+    llm_reasoning_effort: str | None = None
+    state_path: Path = Path("state/state.json")
+    telegram_token: str | None = field(default=None, repr=False)
+    telegram_chat_id: str | None = None
+    llm_api_key: str | None = field(default=None, repr=False)
+    llm_base_url: str | None = None
+
+
+def load_dotenv(path: Path) -> None:
+    """Carrega um ficheiro .env simples (CHAVE=valor) sem sobrepor variáveis já definidas.
+
+    Args:
+        path: Caminho do ficheiro .env; se não existir, não faz nada.
+    """
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def env(name: str) -> str | None:
+    """Devolve a variável de ambiente ou None se estiver vazia."""
+    value = os.environ.get(name, "").strip()
+    return value or None
+
+
+def _section(cls: type, raw: dict | None) -> object:
+    """Cria uma secção (dataclass) só com as chaves conhecidas; as restantes ficam com o valor por omissão."""
+    known = cls.__dataclass_fields__  # type: ignore[attr-defined]
+    return cls(**{k: v for k, v in (raw or {}).items() if k in known})
+
+
+def load_settings(root: Path) -> Settings:
+    """Lê config.yaml e o .env da pasta do projeto.
+
+    Args:
+        root: Pasta do projeto.
+    """
+    load_dotenv(root / ".env")
+    raw = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8")) or {}
+    leagues = tuple(League(str(x["name"]), str(x["code"]), int(x["betclic_id"]), str(x.get("news_market", "en-GB")))
+                    for x in raw.get("leagues") or [])
+    bankroll = raw.get("bankroll_eur")
+    return Settings(
+        leagues=leagues,
+        model=_section(ModelSettings, raw.get("model")),  # type: ignore[arg-type]
+        stake=_section(StakeSettings, raw.get("stake")),  # type: ignore[arg-type]
+        horizon_hours=int(raw.get("horizon_hours", 24)),
+        timezone=str(raw.get("timezone", "Europe/Lisbon")),
+        bankroll_eur=float(bankroll) if bankroll else None,
+        max_analyses=int(raw.get("max_analyses", 8)),
+        news_max_age_hours=int(raw.get("news_max_age_hours", 72)),
+        llm_model=env("LLM_MODEL") or str(raw.get("llm_model", "gpt-4o-mini")),
+        llm_reasoning_effort=env("LLM_REASONING_EFFORT") or raw.get("llm_reasoning_effort") or None,
+        state_path=root / str(raw.get("state_path", "state/state.json")),
+        telegram_token=env("TELEGRAM_BOT_TOKEN"),
+        telegram_chat_id=env("TELEGRAM_CHAT_ID"),
+        llm_api_key=env("LLM_API_KEY"),
+        llm_base_url=env("LLM_BASE_URL"),
+    )

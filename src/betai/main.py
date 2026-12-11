@@ -1,0 +1,75 @@
+"""Ponto de entrada: python -m betai.main [--dry-run] [--force] [--test-telegram]."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .analyst import BetAnalyst
+from .bookmakers import Betclic
+from .config import load_settings
+from .http import make_session
+from .llm import LLMClient
+from .model import PoissonModel
+from .names import TeamMatcher
+from .news import NewsSearch
+from .notifier import ConsoleNotifier, Notifier, TelegramNotifier
+from .pipeline import DailyAnalysis
+from .results import FootballDataSource
+from .tracker import StateStore
+from .value import ValueFinder
+
+ROOT = Path(__file__).resolve().parents[2]
+log = logging.getLogger("betai")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Lê os argumentos, monta as peças e corre a análise do dia."""
+    parser = argparse.ArgumentParser(description="Análise diária de apostas desportivas")
+    parser.add_argument("--dry-run", action="store_true", help="mostra o relatório na consola e não grava nada")
+    parser.add_argument("--force", action="store_true", help="envia mesmo que o relatório de hoje já exista")
+    parser.add_argument("--test-telegram", action="store_true", help="envia uma mensagem de teste e termina")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    settings = load_settings(ROOT)
+    session = make_session()
+    notifier: Notifier
+    if args.dry_run:
+        notifier = ConsoleNotifier()
+    elif settings.telegram_token and settings.telegram_chat_id:
+        notifier = TelegramNotifier(settings.telegram_token, settings.telegram_chat_id, session)
+    else:
+        log.error("Faltam TELEGRAM_BOT_TOKEN e/ou TELEGRAM_CHAT_ID (ou usa --dry-run)")
+        return 2
+    if args.test_telegram:
+        return 0 if notifier.send(["🎯 Betting-AI: teste de ligação ✅"]) else 1
+    if not settings.llm_api_key:
+        log.error("Falta LLM_API_KEY")
+        return 2
+
+    llm = LLMClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url,
+                    reasoning_effort=settings.llm_reasoning_effort)
+    store = StateStore(settings.state_path)
+    m = settings.model
+    analysis = DailyAnalysis(
+        settings=settings,
+        results=FootballDataSource(session, m.seasons_back),
+        bookmakers=[Betclic(session)],
+        matcher=TeamMatcher(store.team_names, llm),
+        model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
+        finder=ValueFinder(settings.stake),
+        news=NewsSearch(session, settings.news_max_age_hours),
+        analyst=BetAnalyst(llm),
+        notifier=notifier,
+        store=store,
+    )
+    analysis.run(datetime.now(UTC), force=args.force or args.dry_run, persist=not args.dry_run)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

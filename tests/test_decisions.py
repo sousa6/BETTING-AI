@@ -101,6 +101,8 @@ def test_fair_probabilities_margin_and_kelly():
     odds = {"1": 2.0, "X": 3.4, "2": 3.8}
     fair = fair_probabilities(odds)
     assert sum(fair.values()) == pytest.approx(1)
+    proportional = {k: (1 / o) / sum(1 / v for v in odds.values()) for k, o in odds.items()}
+    assert fair["1"] > proportional["1"] and fair["2"] < proportional["2"]  # a margem sai mais dos azarões
     assert bookmaker_margin(odds) == pytest.approx(1 / 2 + 1 / 3.4 + 1 / 3.8 - 1)
     assert kelly(0.55, 2.0) == pytest.approx(0.1) and kelly(0.4, 2.0) == 0
 

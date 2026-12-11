@@ -21,15 +21,18 @@ from dataclasses import dataclass, field, replace
 
 from .bookmakers import SELECTIONS, OddsEvent
 from .config import StakeSettings
+from .fair import devig_power
 from .markets import MarketBook, Selection
 from .model import Probabilities
 
 
 def fair_probabilities(odds: dict[str, float]) -> dict[str, float]:
-    """Probabilidades implícitas sem a margem da casa (normalização proporcional)."""
-    raw = {k: 1 / o for k, o in odds.items()}
-    total = sum(raw.values())
-    return {k: v / total for k, v in raw.items()}
+    """Probabilidades implícitas sem a margem da casa (método da potência, ver fair.devig_power).
+
+    As casas portuguesas carregam a margem nos azarões (football-data 2019/20–2025/26: −1% nas odds até 1,30, −19%
+    acima de 8); a normalização proporcional sobrestimava os azarões e subestimava os favoritos.
+    """
+    return devig_power(odds)
 
 
 def bookmaker_margin(odds: dict[str, float]) -> float:

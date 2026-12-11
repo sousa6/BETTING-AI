@@ -27,13 +27,17 @@ bookmaker, without its margin, when "probability_source" is "pinnacle"; otherwis
 bookmaker), the goals model's own probability (results-based, it does NOT know injuries, suspensions, rotation or
 motivation), the teams' result patterns, the head-to-head and recent news. Decide whether the bet still makes sense:
 - "confirm": nothing in the news or patterns contradicts it;
-- "caution": a relevant doubt (a key player doubtful, rotation likely, poor recent form the model may underrate);
+- "caution": a relevant doubt in the news (a key player doubtful, rotation likely);
 - "avoid": the news clearly weakens the selection (key absences on the selected side, key returns on the other,
   a much weaker line-up expected) or the patterns strongly contradict it.
 Use ONLY the information given. Never invent players, injuries, numbers or results.
 Weigh recent form by the level of the opponents ("forte"/"médio"/"fraco", from the strength the model gives each
 team): wins against weak sides count less, draws/defeats against strong sides count less against a team.
 "points_vs_expected" says whether a team got more (+) or fewer (-) points than expected against those opponents.
+Form, streaks, opponent level, points_vs_expected, rest days and promotion are already in the Pinnacle price (tested
+on 15 000 past games: none predicts results beyond it): use them to explain, never as a reason for "caution" or
+"avoid" when probability_source is "pinnacle". Only news the price may not have yet (injuries, suspensions,
+rotation, line-ups) can change the verdict.
 "tactics" (if present) has each team's usual formation: context only, never a reason for the bet or the verdict
 (matchups between formations were tested on past games and do not predict results).
 The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",

@@ -163,12 +163,37 @@ class PinnacleOdds:
         return {point: devig_power(odds) for point, odds in by_line.items() if set(odds) == {"O", "U"}}
 
 
+def total_goals(matrix: dict[tuple[int, int], float]) -> dict[int, float]:
+    """Distribuição do total de golos a partir da matriz de resultados."""
+    totals: dict[int, float] = {}
+    for (i, j), v in matrix.items():
+        totals[i + j] = totals.get(i + j, 0.0) + v
+    return totals
+
+
+def over_probability(totals: dict[int, float], point: float) -> float:
+    """Probabilidade justa de "mais de `point` golos", como a casa a mostra (sem margem), em qualquer linha.
+
+    Linhas de meio golo (2,5): P(total > linha). Linhas inteiras (3,0) devolvem a aposta no empate da linha, e as de
+    quarto (3,25 = metade em 3,0 e metade em 3,5) dividem a aposta: a odd justa é a que dá valor esperado zero, ou
+    seja, probabilidade equivalente = ganhos / (ganhos + perdas), somados nas partes da linha.
+    """
+    parts = [point] if (point * 4) % 2 == 0 else [point - 0.25, point + 0.25]
+    wins = sum(sum(v for t, v in totals.items() if t > part) for part in parts)
+    losses = sum(sum(v for t, v in totals.items() if t < part) for part in parts)
+    return wins / (wins + losses) if wins + losses else 0.0
+
+
 class ImpliedGoals:
     """Converte os preços justos de um jogo em probabilidades de todos os mercados.
 
-    Ajusta os golos esperados (casa, fora) para que o Poisson com Dixon-Coles reproduza o resultado final e as linhas
-    de golos de meio (2,5, 3,5…) da referência. O resultado final e essas linhas ficam exatamente os da referência;
-    o resto (handicap, intervalo, ambas marcam) sai da matriz ajustada.
+    Ajusta os golos esperados (casa, fora) para que o Poisson com Dixon-Coles reproduza o resultado final e todas as
+    linhas de golos da referência (de meio golo, inteiras ou de quarto, ver over_probability). O resultado final e
+    as linhas de meio golo ficam exatamente os da referência; o resto (outras linhas, handicap, intervalo, ambas
+    marcam) sai da matriz ajustada.
+
+    Sem nenhuma linha de golos, o resultado final não diz quantos golos haverá (um 70% de vitória tanto dá 1-0 como
+    4-2): nesse caso só o resultado final tem referência, e os outros mercados ficam sem ela (ver value.py).
     """
 
     def __init__(self, rho: float, half_time_share: tuple[float, float], max_goals: int = 10) -> None:
@@ -184,10 +209,9 @@ class ImpliedGoals:
         draw = sum(v for (i, j), v in matrix.items() if i == j)
         error = (home - line.result["1"]) ** 2 + (draw - line.result["X"]) ** 2 + \
             (1 - home - draw - line.result["2"]) ** 2
+        totals = total_goals(matrix)
         for point, probs in line.totals.items():
-            if point % 1 == 0.5:
-                over = sum(v for (i, j), v in matrix.items() if i + j > point)
-                error += (over - probs["O"]) ** 2
+            error += (over_probability(totals, point) - probs["O"]) ** 2
         return error
 
     def fit(self, line: SharpLine, start: tuple[float, float] = (1.4, 1.1)) -> tuple[float, float]:
@@ -221,9 +245,11 @@ class ImpliedGoals:
                 exact[("totals", f"O{point:g}")] = probs["O"]
                 exact[("totals", f"U{point:g}")] = probs["U"]
         over25 = exact.get(("totals", "O2.5"), sum(v for (i, j), v in matrix.items() if i + j > 2))
+        with_goals = bool(line.totals)
         return Probabilities(
             home=line.result["1"], draw=line.result["X"], away=line.result["2"], over25=over25,
             btts=sum(v for (i, j), v in matrix.items() if i > 0 and j > 0), expected_home=lam, expected_away=mu,
-            full_time=matrix, half_time=score_matrix(lam * home_share, mu * away_share, 0.0, self.max_goals),
+            full_time=matrix if with_goals else None,
+            half_time=score_matrix(lam * home_share, mu * away_share, 0.0, self.max_goals) if with_goals else None,
             exact=exact,
         )

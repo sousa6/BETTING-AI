@@ -12,12 +12,13 @@ from betai.analyst import BetAnalyst
 from betai.bookmakers import Betano, BookmakerUnavailable, OddsEvent
 from betai.config import League, ModelSettings, Settings, StakeSettings
 from betai.fair import devig_power
-from betai.model import PoissonModel
+from betai.markets import MarketBook, Selection
+from betai.model import PoissonModel, Probabilities, score_matrix
 from betai.names import TeamMatcher
 from betai.pipeline import DailyAnalysis
 from betai.report import ReportBuilder, plain
 from betai.results import MatchResult, parse_results
-from betai.sharp import ImpliedGoals, PinnacleOdds, SharpLine
+from betai.sharp import ImpliedGoals, PinnacleOdds, SharpLine, over_probability, total_goals
 from betai.tracker import PickHistory, StateStore, summarise
 from betai.value import ValueFinder
 
@@ -117,6 +118,40 @@ def test_implied_goals_keep_the_reference_exact_and_fill_the_other_markets():
     assert 0 < handicap < 0.45
     home_wins = sum(v for (i, j), v in p.full_time.items() if i > j)
     assert home_wins == pytest.approx(0.45, abs=0.02)  # a matriz ajustada reproduz o resultado final
+
+
+def test_over_probability_handles_half_whole_and_quarter_lines():
+    totals = {0: 0.1, 1: 0.2, 2: 0.3, 3: 0.2, 4: 0.2}
+    assert over_probability(totals, 2.5) == pytest.approx(0.4)
+    assert over_probability(totals, 2.0) == pytest.approx(0.4 / (0.4 + 0.3))  # o 2 devolve a aposta
+    quarter = over_probability(totals, 2.25)  # metade em 2,0 e metade em 2,5
+    assert over_probability(totals, 2.0) > quarter > over_probability(totals, 2.5)
+    assert over_probability(totals, 2.25) + (1 - over_probability(totals, 2.25)) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(("result", "point", "over", "max_over_55"), [
+    ((0.046, 0.069, 0.884), 4.0, 0.522, 0.35),    # favorito enorme fora, linha inteira (Málaga – Barcelona)
+    ((0.873, 0.075, 0.053), 4.25, 0.511, 0.38),   # favorito enorme em casa, linha de quarto
+    ((0.45, 0.28, 0.27), 2.0, 0.55, 0.12),        # jogo equilibrado, poucos golos
+])
+def test_whole_and_quarter_goal_lines_set_the_total_not_only_the_result(result, point, over, max_over_55):
+    line = sharp_line(result, {point: {"O": over, "U": 1 - over}})
+    implied = ImpliedGoals(-0.08, (0.45, 0.45))
+    p = implied.probabilities(line)
+    assert over_probability(total_goals(p.full_time), point) == pytest.approx(over, abs=0.01)
+    assert p.probability("totals", "O5.5") < max_over_55
+
+
+def test_without_a_goal_line_only_the_result_has_a_reference():
+    p = ImpliedGoals(-0.08, (0.45, 0.45)).probabilities(sharp_line((0.70, 0.18, 0.12)))
+    assert p.probability("1x2", "1") == 0.70
+    assert p.probability("totals", "O2.5") is None and p.probability("handicap", "-1|1") is None
+    finder = ValueFinder(StakeSettings(min_edge=0.0, max_disagreement=0.5))
+    books = [MarketBook("totals", (Selection("totals", "O2.5", "Mais de 2,5", 2.3),
+                                   Selection("totals", "U2.5", "Menos de 2,5", 1.6)))]
+    model = Probabilities(0.5, 0.3, 0.2, 0.6, 0.5, 1.6, 1.0, full_time=score_matrix(1.6, 1.0, -0.08, 10))
+    bet = finder.best_bet("Liga", "P1", event(odds=(1.3, 5.0, 9.0)), "A", "B", model, books=books, reference=p)
+    assert bet is not None and bet.market == "totals" and bet.reference_probability is None  # estimativa antiga
 
 
 def test_implied_goals_follow_the_favourite():

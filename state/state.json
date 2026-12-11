@@ -3,12 +3,93 @@
   "last_report": "2026-12-11"
  },
  "team_names": {
-  "P1": {},
+  "P1": {
+   "Académico de Viseu": "Academico Viseu",
+   "Arouca": "Arouca"
+  },
   "E0": {},
-  "SP1": {},
-  "I1": {},
-  "D1": {},
-  "F1": {}
+  "SP1": {
+   "Elche CF": "Elche",
+   "Sevilla": "Sevilla",
+   "Levante": "Levante",
+   "Alavés": "Alaves"
+  },
+  "I1": {
+   "Udinese": "Udinese",
+   "Frosinone": "Frosinone"
+  },
+  "D1": {
+   "Hamburger SV": "Hamburg",
+   "FC Schalke 04": "Schalke 04"
+  },
+  "F1": {
+   "Auxerre": "Auxerre",
+   "Toulouse": "Toulouse"
+  }
  },
- "picks": []
+ "picks": [
+  {
+   "date": "2026-12-11",
+   "league": "D1",
+   "home": "Hamburg",
+   "away": "Schalke 04",
+   "match": "Hamburger SV - FC Schalke 04",
+   "event_home": "Hamburger SV",
+   "event_away": "FC Schalke 04",
+   "league_name": "Bundesliga",
+   "selection": "1",
+   "selection_label": "Vitória Hamburger SV",
+   "odds": 2.22,
+   "stake": 0.0077,
+   "probability": 0.4841,
+   "edge": 0.0747,
+   "filler": false,
+   "verdict": "caution",
+   "kickoff": "2026-12-11T19:30:00+00:00",
+   "status": "pending",
+   "profit": 0.0
+  },
+  {
+   "date": "2026-12-11",
+   "league": "I1",
+   "home": "Udinese",
+   "away": "Frosinone",
+   "match": "Udinese - Frosinone",
+   "event_home": "Udinese",
+   "event_away": "Frosinone",
+   "league_name": "Serie A",
+   "selection": "2",
+   "selection_label": "Vitória Frosinone",
+   "odds": 2.23,
+   "stake": 0.0025,
+   "probability": 0.4524,
+   "edge": 0.0089,
+   "filler": true,
+   "verdict": "caution",
+   "kickoff": "2026-12-11T19:45:00+00:00",
+   "status": "pending",
+   "profit": 0.0
+  },
+  {
+   "date": "2026-12-11",
+   "league": "SP1",
+   "home": "Levante",
+   "away": "Alaves",
+   "match": "Levante - Alavés",
+   "event_home": "Levante",
+   "event_away": "Alavés",
+   "league_name": "La Liga",
+   "selection": "2",
+   "selection_label": "Vitória Alavés",
+   "odds": 2.53,
+   "stake": 0.0025,
+   "probability": 0.3791,
+   "edge": -0.0408,
+   "filler": true,
+   "verdict": "caution",
+   "kickoff": "2026-12-12T13:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0
+  }
+ ]
 }

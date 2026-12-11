@@ -180,7 +180,18 @@ class ReportBuilder:
             levels = [self.opponents(name, team) for name, team in ((bet.event.home, home), (bet.event.away, away))]
             if any(levels):
                 lines.append("🆚 Contra quem (últimos 6):\n" + "\n".join(f"      {t}" for t in levels if t))
+        if tactics := self.tactics(bet):
+            lines.append(tactics)
         return "\n".join(lines)
+
+    @staticmethod
+    def tactics(bet: ValueBet) -> str:
+        """ "🧩 Tática: A 4-2-3-1 · B 3-4-2-1" (vazio sem as duas formações)."""
+        info = bet.context.get("tactics") or {}
+        home_f, away_f = info.get("home_usual_formation"), info.get("away_usual_formation")
+        if not home_f or not away_f:
+            return ""
+        return f"🧩 Tática: {escape(bet.event.home)} {home_f} · {escape(bet.event.away)} {away_f}"
 
     @staticmethod
     def opponents(name: str, team: dict) -> str:

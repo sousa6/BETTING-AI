@@ -1,0 +1,119 @@
+"""Testes das formações táticas: tipos, recolha na ESPN, ficheiro, análise e linha do relatório."""
+
+from datetime import date, timedelta
+
+from test_decisions import reviewed_bet
+
+from betai.formations import (
+    EspnFormations,
+    FormationAnalyzer,
+    FormationStore,
+    ShapedGame,
+    season_months,
+    shape,
+)
+from betai.model import FittedModel
+from betai.report import ReportBuilder, plain
+
+MODEL = FittedModel({"A": 1.0, "B": 1.0, "C": 1.0, "D": 1.0}, {"A": 1.0, "B": 1.0, "C": 1.0, "D": 1.0},
+                    base=1.3, home_advantage=1.0, rho=0.0)
+NAMES = {"Alpha FC": "A", "Beta FC": "B", "Gamma FC": "C", "Delta FC": "D"}
+
+
+def test_shape_groups_formations_by_back_line_and_front():
+    assert shape("4-2-3-1") == "defesa a 4 · 1 na frente"
+    assert shape("4-4-2") == shape("4-3-3") == "defesa a 4 · 2+ na frente"
+    assert shape("3-4-2-1") == shape("5-4-1") == "defesa a 3 · 1 na frente"
+    assert shape("3-5-2") == "defesa a 3 · 2+ na frente"
+    assert shape(None) is None and shape("") is None and shape("4-4") is None and shape("2-4-4") is None
+
+
+def test_season_months_cover_the_previous_and_current_seasons():
+    months = season_months(date(2026, 12, 11))
+    assert months[0] == "2025-07" and months[-1] == "2026-12" and len(months) == 18
+    assert season_months(date(2026, 3, 1))[0] == "2024-07"
+
+
+class FakeSession:
+    """Placar com 3 jogos (2 terminados) e resumos com as formações."""
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append((url.rsplit("/", 1)[-1], dict(params or {})))
+        if url.endswith("scoreboard"):
+            events = [self.event(str(i), done) for i, done in ((1, True), (2, True), (3, False))]
+            return FakeResponse({"events": events if params["dates"] == "202611" else []})
+        return FakeResponse({"rosters": [{"homeAway": "home", "formation": "4-2-3-1"},
+                                         {"homeAway": "away", "formation": "3-4-2-1"}]})
+
+    @staticmethod
+    def event(event_id, completed):
+        team = [{"homeAway": "home", "score": "2", "team": {"displayName": "Alpha FC"}},
+                {"homeAway": "away", "score": "1", "team": {"displayName": "Beta FC"}}]
+        return {"id": event_id, "date": "2026-11-08T15:00Z",
+                "competitions": [{"competitors": team, "status": {"type": {"completed": completed}}}]}
+
+
+class FakeResponse:
+    def __init__(self, data):
+        self.data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.data
+
+
+def test_collect_respects_the_budget_and_marks_complete_months(tmp_path):
+    store, session = FormationStore(tmp_path / "f.json"), FakeSession()
+    collector = EspnFormations(session, store, budget=1)
+    assert collector.collect(["eng.1"], date(2026, 12, 11)) == 1  # só 1 pedido de jogo nesta execução
+    assert "2026-11" not in store.league("eng.1")["complete_months"]
+    collector.budget = 10
+    assert collector.collect(["eng.1"], date(2026, 12, 11)) == 1  # o que faltava; o jogo por terminar fica de fora
+    data = store.league("eng.1")
+    assert "2026-11" in data["complete_months"] and "2026-12" not in data["complete_months"]  # mês atual nunca fecha
+    assert data["games"]["1"] == ["2026-11-08", "Alpha FC", "Beta FC", 2, 1, "4-2-3-1", "3-4-2-1"]
+    store.save()
+    again = FormationStore(tmp_path / "f.json")
+    assert again.games("eng.1")[0] == ShapedGame(date(2026, 11, 8), "Alpha FC", "Beta FC", 2, 1, "4-2-3-1", "3-4-2-1")
+    before = len(session.calls)
+    EspnFormations(session, again, budget=10).collect(["eng.1"], date(2026, 12, 11))
+    assert all(name == "scoreboard" and p["dates"] == "202612" for name, p in session.calls[before:])
+
+
+def games_against_back_three(team_won: bool, count: int) -> list[ShapedGame]:
+    start = date(2026, 8, 1)
+    return [ShapedGame(start + timedelta(days=7 * i), "Alpha FC", "Beta FC" if i % 2 else "Gamma FC",
+                       2 if team_won else 0, 0 if team_won else 1, "4-2-3-1", "3-4-2-1") for i in range(count)]
+
+
+def test_record_compares_points_with_expected_against_a_shape():
+    analyzer = FormationAnalyzer(games_against_back_three(True, 6), NAMES, MODEL)
+    rec = analyzer.record("A", "defesa a 3 · 1 na frente")
+    assert rec.games == 6 and rec.points_per_game == 3.0 and rec.vs_expected_per_game > 1.5
+    assert rec.notable(6, 0.3) and not rec.notable(7, 0.3)
+    assert analyzer.record("A", "defesa a 4 · 2+ na frente") is None
+    assert analyzer.usual("A") == "4-2-3-1" and analyzer.usual("D") is None
+
+
+def test_matchup_gives_only_the_usual_formations_and_ignores_unknown_teams():
+    games = games_against_back_three(False, 6) + [
+        ShapedGame(date(2026, 10, 1), "Delta FC", "Unknown FC", 1, 0, "3-4-2-1", "4-4-2")]
+    analyzer = FormationAnalyzer(games, NAMES, MODEL)
+    assert analyzer.matchup("A", "D") == {"home_usual_formation": "4-2-3-1", "away_usual_formation": None}
+    only_delta = FormationAnalyzer(games[-1:], NAMES, MODEL)
+    assert only_delta.matchup("A", "D") == {}  # o único jogo do Delta é contra uma equipa desconhecida: não conta
+    assert analyzer.matchup("A", "B") == {"home_usual_formation": "4-2-3-1", "away_usual_formation": "3-4-2-1"}
+    assert FormationAnalyzer([], NAMES, MODEL).matchup("A", "B") == {}
+
+
+def test_report_tactics_line_shows_both_formations_only():
+    b = reviewed_bet()
+    b.context["tactics"] = {"home_usual_formation": "4-2-3-1", "away_usual_formation": "3-4-2-1"}
+    assert plain(ReportBuilder.tactics(b)) == "🧩 Tática: A 4-2-3-1 · FC Porto 3-4-2-1"
+    b.context["tactics"] = {"home_usual_formation": "4-2-3-1", "away_usual_formation": None}
+    assert ReportBuilder.tactics(b) == ""

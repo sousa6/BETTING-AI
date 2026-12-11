@@ -77,6 +77,8 @@ class Settings:
     llm_model: str = "gpt-4o-mini"
     llm_reasoning_effort: str | None = None
     state_path: Path = Path("state/state.json")
+    formations_path: Path = Path("state/formations.json")
+    formations_budget: int = 600
     telegram_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
@@ -137,6 +139,8 @@ def load_settings(root: Path) -> Settings:
         llm_model=env("LLM_MODEL") or str(raw.get("llm_model", "gpt-4o-mini")),
         llm_reasoning_effort=env("LLM_REASONING_EFFORT") or raw.get("llm_reasoning_effort") or None,
         state_path=root / str(raw.get("state_path", "state/state.json")),
+        formations_path=root / str(raw.get("formations_path", "state/formations.json")),
+        formations_budget=int(raw.get("formations_budget", 600)),
         telegram_token=env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),

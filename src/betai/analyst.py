@@ -30,6 +30,8 @@ Use ONLY the information given. Never invent players, injuries, numbers or resul
 Weigh recent form by the level of the opponents ("forte"/"médio"/"fraco", from the strength the model gives each
 team): wins against weak sides count less, draws/defeats against strong sides count less against a team.
 "points_vs_expected" says whether a team got more (+) or fewer (-) points than expected against those opponents.
+"tactics" (if present) has each team's usual formation: context only, never a reason for the bet or the verdict
+(matchups between formations were tested on past games and do not predict results).
 The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",
 "probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
 the data (recent form and who it came against, home/away record, goals, head-to-head, news) and, in a few words,

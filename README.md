@@ -9,9 +9,11 @@ Análise diária de apostas de futebol (resultado 1X2) que envia para o **Telegr
 Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → modelo de golos (Poisson + Dixon-Coles, jogos recentes pesam mais) → probabilidades 1X2
   → padrões: tabela, forma (últimos 6), casa/fora, golos por jogo, +2,5 golos, ambas marcam, confrontos diretos
+  → nível dos adversários dos últimos 6 jogos (forte/médio/fraco) e pontos acima/abaixo do esperado contra eles
+  → formações (placar da ESPN): formação habitual das duas equipas (informação; ver «Formações táticas»)
   → odds da Betclic dos jogos das próximas 24 h
   → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 5% (3 a 10 apostas por dia, as de maior valor)
-  → as 8 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
+  → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)
   → relatório no Telegram (uma vez por dia) + registo das apostas para medir o resultado
@@ -23,6 +25,23 @@ do mercado seria apostar muitas vezes contra informação que o modelo não tem.
 - a probabilidade final é a média das duas (`model_weight: 0.5`);
 - discordâncias acima de 15 pontos são ignoradas (sinal de que falta informação ao modelo);
 - o LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar** uma aposta, nunca aumentar.
+
+### Nível dos adversários
+A forma ("🟢🟢🟡") não diz contra quem foi. Cada equipa é classificada pela força que o modelo lhe dá (ataque ÷
+defesa, já ajustada ao calendário) em três níveis iguais (forte, médio, fraco), e cada um dos últimos 6 jogos é
+comparado com os pontos que o modelo esperaria (3 × P(vitória) + P(empate)). O relatório mostra "🆚 Contra quem" e o
+LLM pesa a forma pelo nível dos adversários. As probabilidades já contam com isto (o modelo ajusta a força de cada
+equipa pela dos adversários); aqui serve para explicar e para a análise.
+
+### Formações táticas
+Cada execução recolhe, no placar da ESPN, a formação inicial das duas equipas de cada jogo terminado (época atual e
+anterior; `state/formations.json`, até `formations_budget` jogos por execução). O relatório mostra a formação
+habitual de cada equipa (a mais usada nos últimos 5 jogos: às 9 h ainda não há onzes).
+
+Testou-se se o rendimento de uma equipa contra um tipo de formação (defesa a 3 ou a 4 × 1 ou 2+ na frente; pontos
+por jogo face ao esperado, com pelo menos 6 jogos) prevê o jogo seguinte: em 1248 casos das 6 ligas a correlação foi
+0,02, sem valor. Por isso não entra nas probabilidades, na stake nem nos argumentos do LLM. Para repetir o teste com
+mais jogos: `.venv/bin/python scripts/backtest_formations.py`.
 
 ### Stake
 Kelly completa: `f = (p × odd − 1) / (odd − 1)`. Usa-se 1/4 (as probabilidades são estimativas e a Kelly completa

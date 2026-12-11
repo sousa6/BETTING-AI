@@ -15,7 +15,8 @@ from zoneinfo import ZoneInfo
 from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from .config import League, Settings
-from .model import PoissonModel
+from .formations import EspnFormations, FormationAnalyzer
+from .model import FittedModel, PoissonModel
 from .names import TeamMatcher
 from .news import NewsSearch
 from .notifier import Notifier
@@ -47,8 +48,9 @@ class DailyAnalysis:
     def __init__(self, settings: Settings, results: FootballDataSource, bookmakers: list[Bookmaker],
                  matcher: TeamMatcher, model: PoissonModel, finder: ValueFinder, news: NewsSearch,
                  analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
-                 performance: PerformanceAnalyst | None = None) -> None:
+                 performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None) -> None:
         """Liga as peças (ver main.py)."""
+        self.formations = formations
         self.scores = scores
         self.performance = performance
         self.settings = settings
@@ -78,6 +80,7 @@ class DailyAnalysis:
         """
         local = now.astimezone(ZoneInfo(self.settings.timezone))
         today = local.date()
+        self._collect_formations(today, persist)
         hour, minute = (int(x) for x in self.settings.evening_report_time.split(":"))
         evening = (local.hour, local.minute) >= (hour, minute)
         if mode == "evening" or (mode is None and evening):
@@ -113,6 +116,26 @@ class DailyAnalysis:
         if persist:
             self.store.save()
         return sent
+
+    def _collect_formations(self, today: date, persist: bool) -> None:
+        """Recolhe as formações em falta (todas as execuções, até ao limite de pedidos de cada uma)."""
+        if not self.formations:
+            return
+        leagues = [lg.espn_league for lg in self.settings.leagues if lg.espn_league]
+        log.info("Formações: %d jogos novos", self.formations.collect(leagues, today))
+        if persist:
+            self.formations.store.save()
+
+    def _tactics(self, league: League, fitted: FittedModel) -> FormationAnalyzer | None:
+        """Analisador de formações da liga, com os nomes da ESPN traduzidos para os dos resultados."""
+        if not self.formations or not league.espn_league:
+            return None
+        games = self.formations.store.games(league.espn_league)
+        if not games:
+            return None
+        espn_names = sorted({n for g in games for n in (g.home, g.away)})
+        names = self.matcher.resolve(league.code, espn_names, fitted.teams)
+        return FormationAnalyzer(games, names, fitted)
 
     def _morning(self, now: datetime, local: datetime, force: bool, persist: bool) -> bool:
         """Relatório da manhã (uma vez por dia, a partir de report_hour)."""
@@ -165,6 +188,7 @@ class DailyAnalysis:
         current = season_code(today)
         season = [r for r in results if season_code(r.day) == current]
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
+        tactics = self._tactics(league, fitted)
         events, warnings = self._events(league, now)
         names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
         best: dict[tuple[str, str], ValueBet] = {}
@@ -180,7 +204,7 @@ class DailyAnalysis:
             for pool, relaxed in ((best, False), (fillers, True)):
                 bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed)
                 if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
-                    bet.context = self._context(patterns, schedule, home, away)
+                    bet.context = self._context(patterns, schedule, tactics, home, away)
                     pool[(home, away)] = bet
         if unmatched:
             warnings.append(f"{league.name}: sem dados para {', '.join(unmatched)}")
@@ -200,9 +224,12 @@ class DailyAnalysis:
         return events, warnings
 
     @staticmethod
-    def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, home: str, away: str) -> dict:
-        """Padrões das duas equipas, nível dos adversários recentes e confrontos diretos (análise e relatório)."""
+    def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, tactics: FormationAnalyzer | None,
+                 home: str, away: str) -> dict:
+        """Padrões das duas equipas, nível dos adversários, formações e confrontos diretos (análise e relatório)."""
         context: dict = {"head_to_head": patterns.head_to_head(home, away)}
+        if tactics and (matchup := tactics.matchup(home, away)):
+            context["tactics"] = matchup
         for key, team, venue in (("home_team", home, "home"), ("away_team", away, "away")):
             if (pattern := patterns.team(team, venue)) is None:
                 continue
@@ -220,7 +247,7 @@ class DailyAnalysis:
             news = self.news.for_match(bet.event.home, bet.event.away, markets.get(bet.league_code, "en-GB"), now)
             self.analyst.review(bet, news)
             if bet.verdict == "avoid":
-                reason = bet.analysis or (bet.risks[0] if bet.risks else "notícias desfavoráveis")
+                reason = " · ".join(bet.risks) or "notícias desfavoráveis"  # curto: os riscos, não o porquê
                 avoided.append(f"{bet.event.home} – {bet.event.away} ({bet.selection_label}): {reason}")
             reviewed.append(bet)
         return reviewed, avoided

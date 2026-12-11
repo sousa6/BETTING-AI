@@ -64,3 +64,8 @@ llm_model: "gpt-6-luna"
 llm_reasoning_effort: "xhigh"
 
 state_path: state/state.json
+
+# Formações táticas (placar da ESPN): ficheiro e máximo de jogos pedidos por execução. A recolha inicial (época
+# atual e anterior, ~4500 jogos) reparte-se pelas primeiras execuções; depois são só os jogos novos.
+formations_path: state/formations.json
+formations_budget: 600

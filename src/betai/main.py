@@ -11,6 +11,7 @@ from pathlib import Path
 from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .config import load_settings
+from .formations import EspnFormations, FormationStore
 from .http import make_session
 from .llm import LLMClient
 from .model import PoissonModel
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         store=store,
         scores=EspnScores(session),
         performance=PerformanceAnalyst(llm),
+        formations=EspnFormations(session, FormationStore(settings.formations_path), settings.formations_budget),
     )
     mode = "evening" if args.evening else "morning" if args.morning else None
     analysis.run(datetime.now(UTC), force=args.force or args.dry_run or mode is not None, persist=not args.dry_run,

@@ -139,4 +139,89 @@ def _find_matches(node: object) -> list[dict]:
     return found
 
 
-BOOKMAKERS = {"betclic": Betclic}
+class TheOddsApi(Bookmaker):
+    """Odds 1X2 de uma casa pela The Odds API (the-odds-api.com), quando a casa recusa a leitura direta.
+
+    A Betclic disponível é a francesa (`betclic_fr`): as odds são próximas das da Betclic Portugal, mas não iguais.
+    Custo: 1 crédito por liga e por região em cada pedido (o plano grátis dá 500 por mês); pedidos sem jogos não
+    gastam créditos.
+    """
+
+    URL = "https://api.the-odds-api.com/v4/sports/{sport}/odds"
+    DRAW = "Draw"
+
+    def __init__(self, session: requests.Session, api_key: str, sports: dict[int, str],
+                 bookmaker_key: str = "betclic_fr", region: str = "fr", label: str = "Betclic FR") -> None:
+        """Cria a fonte.
+
+        Args:
+            session: Sessão HTTP partilhada.
+            api_key: Chave da The Odds API.
+            sports: Liga (betclic_id do config) → chave do desporto na API ("soccer_epl").
+            bookmaker_key: Casa a ler.
+            region: Região da casa na API.
+            label: Nome da casa no relatório.
+        """
+        self.session = session
+        self.api_key = api_key
+        self.sports = sports
+        self.bookmaker_key = bookmaker_key
+        self.region = region
+        self.name = label
+
+    def fetch(self, competition_id: int) -> list[OddsEvent]:
+        """Pede as odds da liga (o URL tem a chave: nunca vai para o log)."""
+        sport = self.sports.get(competition_id)
+        if not sport:
+            raise BookmakerUnavailable(f"{self.name}: liga {competition_id} sem chave da The Odds API no config")
+        params = {"apiKey": self.api_key, "regions": self.region, "markets": "h2h", "oddsFormat": "decimal",
+                  "bookmakers": self.bookmaker_key}
+        try:
+            response = self.session.get(self.URL.format(sport=sport), params=params, timeout=DEFAULT_TIMEOUT)
+        except requests.RequestException as exc:
+            raise BookmakerUnavailable(f"{self.name}: falha de rede em {sport} ({type(exc).__name__})") from exc
+        if response.status_code != 200:
+            raise BookmakerUnavailable(f"{self.name}: {sport} recusado ({response.status_code}) {response.text[:150]}")
+        log.info("The Odds API %s: %s créditos restantes", sport, response.headers.get("x-requests-remaining", "?"))
+        return self.parse(response.json(), Betclic.URL.format(competition_id=competition_id))
+
+    def parse(self, events: list[dict], url: str = "https://www.betclic.pt/futebol-s1") -> list[OddsEvent]:
+        """Jogos com as três odds do 1X2 da casa pedida."""
+        result = []
+        for event in events if isinstance(events, list) else []:
+            home, away = str(event.get("home_team", "")), str(event.get("away_team", ""))
+            book = next((b for b in event.get("bookmakers") or [] if b.get("key") == self.bookmaker_key), None)
+            market = next((m for m in (book or {}).get("markets") or [] if m.get("key") == "h2h"), None)
+            prices = {str(o.get("name")): o.get("price") for o in (market or {}).get("outcomes") or []}
+            try:
+                odds = {"1": float(prices[home]), "X": float(prices[self.DRAW]), "2": float(prices[away])}
+                kickoff = datetime.fromisoformat(str(event["commence_time"]).replace("Z", "+00:00"))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if all(o > 1 for o in odds.values()):
+                result.append(OddsEvent(self.name, kickoff, home, away, odds, url))
+        return sorted(result, key=lambda e: e.kickoff)
+
+
+class FallbackBookmaker(Bookmaker):
+    """Tenta as fontes pela ordem e usa a primeira que responder (ex.: Betclic direta → The Odds API)."""
+
+    def __init__(self, sources: list[Bookmaker]) -> None:
+        """Cria a cadeia de fontes."""
+        self.sources = sources
+        self.name = " / ".join(s.name for s in sources)
+
+    def fetch(self, competition_id: int) -> list[OddsEvent]:
+        """Odds da primeira fonte que responder.
+
+        Raises:
+            BookmakerUnavailable: se nenhuma responder (com o motivo de cada uma).
+        """
+        reasons = []
+        for source in self.sources:
+            try:
+                return source.fetch(competition_id)
+            except BookmakerUnavailable as exc:
+                log.warning("%s", exc)
+                reasons.append(str(exc))
+        raise BookmakerUnavailable(" | ".join(reasons))

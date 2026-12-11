@@ -28,6 +28,7 @@ class LeagueScan:
     """O que a análise de uma liga produziu."""
 
     candidates: list[ValueBet]
+    fillers: list[ValueBet]
     analysed: int
     results: list[MatchResult]
     warnings: list[str]
@@ -73,18 +74,22 @@ class DailyAnalysis:
             log.info("Ainda não são %02d:00 em %s: a análise do dia fica para depois", self.settings.report_hour,
                      self.settings.timezone)
             return False
-        candidates, analysed, warnings, all_results = [], 0, [], []
+        candidates, fillers, analysed, warnings, all_results = [], [], 0, [], []
         for league in self.settings.leagues:
             scan = self._scan(league, now, today)
             candidates += scan.candidates
+            fillers += scan.fillers
             analysed += scan.analysed
             warnings += scan.warnings
             all_results += scan.results
         settled = self.history.settle(all_results)
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
                  settled)
-        reviewed, avoided = self._review(candidates, now)
-        bets = self.finder.finalize(reviewed)
+        reviewed, avoided = self._review(candidates, now, self.settings.max_analyses)
+        missing = max(0, self.finder.rules.min_picks - sum(b.verdict != "avoid" for b in reviewed))
+        extra, extra_avoided = self._review(fillers, now, missing + 2) if missing else ([], [])
+        bets = self.finder.finalize(reviewed, extra)
+        avoided += extra_avoided
         report = DayReport(today, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today))
         sent = self.notifier.send(self.builder.build(report))
@@ -99,16 +104,17 @@ class DailyAnalysis:
         """Modelo, padrões e odds de uma liga; devolve as apostas com valor (a melhor por jogo)."""
         results = self.results.load(league.code, today)
         if not results:
-            return LeagueScan([], 0, [], [f"{league.name}: sem resultados históricos"])
+            return LeagueScan([], [], 0, [], [f"{league.name}: sem resultados históricos"])
         try:
             fitted = self.model.fit(results, today)
         except ValueError:  # ex.: início de época sem jogos anteriores a hoje
-            return LeagueScan([], 0, results, [f"{league.name}: sem jogos para estimar o modelo"])
+            return LeagueScan([], [], 0, results, [f"{league.name}: sem jogos para estimar o modelo"])
         current = season_code(today)
         patterns = PatternAnalyzer([r for r in results if season_code(r.day) == current], results)
         events, warnings = self._events(league, now)
         names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
         best: dict[tuple[str, str], ValueBet] = {}
+        fillers: dict[tuple[str, str], ValueBet] = {}
         analysed, unmatched = 0, []
         for event in events:
             home, away = names.get(event.home), names.get(event.away)
@@ -116,13 +122,16 @@ class DailyAnalysis:
                 unmatched.append(f"{event.home} – {event.away}")
                 continue
             analysed += 1
-            bet = self.finder.best_bet(league.name, league.code, event, home, away, fitted.predict(home, away))
-            if bet and ((home, away) not in best or bet.edge > best[(home, away)].edge):
-                bet.context = self._context(patterns, home, away)
-                best[(home, away)] = bet
+            prediction = fitted.predict(home, away)
+            for pool, relaxed in ((best, False), (fillers, True)):
+                bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed)
+                if bet and ((home, away) not in pool or bet.edge > pool[(home, away)].edge):
+                    bet.context = self._context(patterns, home, away)
+                    pool[(home, away)] = bet
         if unmatched:
             warnings.append(f"{league.name}: sem dados para {', '.join(unmatched)}")
-        return LeagueScan(list(best.values()), analysed, results, warnings)
+        extra = [b for key, b in fillers.items() if key not in best]
+        return LeagueScan(list(best.values()), extra, analysed, results, warnings)
 
     def _events(self, league: League, now: datetime) -> tuple[list[OddsEvent], list[str]]:
         """Jogos com odds dentro do horizonte (das próximas horas), de todas as casas."""
@@ -133,7 +142,7 @@ class DailyAnalysis:
                 events += [e for e in bookmaker.fetch(league.betclic_id) if now <= e.kickoff <= end]
             except BookmakerUnavailable as exc:
                 log.warning("%s", exc)
-                warnings.append(f"{league.name}: odds da {bookmaker.name} indisponíveis")
+                warnings.append(f"{league.name}: odds indisponíveis ({bookmaker.name})")
         return events, warnings
 
     @staticmethod
@@ -146,11 +155,11 @@ class DailyAnalysis:
             context["away_team"] = away_pattern.as_dict("away")
         return context
 
-    def _review(self, candidates: list[ValueBet], now: datetime) -> tuple[list[ValueBet], list[str]]:
-        """Analisa as melhores candidatas com notícias e LLM; devolve as que ficam e as retiradas (com motivo)."""
+    def _review(self, candidates: list[ValueBet], now: datetime, limit: int) -> tuple[list[ValueBet], list[str]]:
+        """Analisa as `limit` melhores candidatas com notícias e LLM; devolve-as e as retiradas (com motivo)."""
         markets = {league.code: league.news_market for league in self.settings.leagues}
         reviewed, avoided = [], []
-        top = sorted(candidates, key=lambda b: b.edge, reverse=True)[: self.settings.max_analyses]
+        top = sorted(candidates, key=lambda b: b.edge, reverse=True)[:limit]
         for bet in top:
             news = self.news.for_match(bet.event.home, bet.event.away, markets.get(bet.league_code, "en-GB"), now)
             self.analyst.review(bet, news)

@@ -13,6 +13,7 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → valor: probabilidade (50% modelo + 50% mercado) × odd − 1 ≥ 4%
   → as 8 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
+  → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)
   → relatório no Telegram (uma vez por dia) + registo das apostas para medir o resultado
 ```
 
@@ -35,7 +36,13 @@ atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o to
 
 ## Fontes e limites
 - **Betclic**: odds 1X2 lidas da página de cada competição. Os outros mercados (golos, ambas marcam) só carregam no
-  browser, por isso ainda não entram.
+  browser, por isso ainda não entram. **Nos servidores do GitHub a Betclic recusa a leitura (403)**: aí as odds vêm
+  da [The Odds API](https://the-odds-api.com) (`ODDS_API_KEY`), que tem a **Betclic França** (`betclic_fr`) —
+  odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês; 6 ligas por dia
+  gastam ~186.
+- **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
+  sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
+  pequena (`filler_stake`). Contam no histórico como as outras.
 - **Betano**: o site recusa leituras automáticas (HTTP 403, proteção anti-robôs) e isso não é contornado. Fica de
   fora até haver uma forma permitida (ex.: uma API de odds paga).
 - Ligas: Liga Portugal, Premier League, La Liga, Serie A, Bundesliga e Ligue 1 (`leagues` no `config.yaml`).
@@ -55,8 +62,8 @@ atualiza 2 a 3 vezes por semana). O relatório mostra os últimos 30 dias e o to
 ### 2. Repositório no GitHub
 1. Cria um repositório **privado** e vazio (sem README nem .gitignore) e envia esta pasta.
 2. *Settings → Secrets and variables → Actions → New repository secret*:
-   `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (do bot novo), `LLM_API_KEY` (a mesma do U23 Scout) e, se o U23
-   Scout tiver, `LLM_BASE_URL`.
+   `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (do bot novo), `LLM_API_KEY` (a mesma do U23 Scout),
+   `ODDS_API_KEY` (conta grátis em the-odds-api.com) e, se o U23 Scout tiver, `LLM_BASE_URL`.
 3. *Settings → Actions → General → Workflow permissions*: **Read and write** (o workflow grava o estado).
 
 ### 3. Acordar o GitHub (cron-job.org)
@@ -74,8 +81,8 @@ execuções seguintes do mesmo dia terminam logo. Basta um cron diário, mas um 
      `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`; **Request body** `{"ref":"main"}`
 3. *Test run*: resposta **204** e uma corrida nova em *Actions*. 401/403 = token; 404 = URL ou repositório.
 
-A Betclic pode recusar pedidos vindos dos servidores do GitHub: confirma no log da primeira corrida
-("odds da Betclic indisponíveis" no relatório).
+A Betclic recusa pedidos vindos dos servidores do GitHub: sem `ODDS_API_KEY` o relatório diz "Não foi possível
+obter odds".
 
 ## Correr localmente
 ```bash

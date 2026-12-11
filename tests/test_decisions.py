@@ -217,12 +217,17 @@ def test_report_with_bankroll():
 
 def test_report_without_bets_and_without_bankroll():
     from betai.tracker import Performance
-    report = DayReport(date(2026, 12, 11), [], 20, 0, skipped=["La Liga: odds da Betclic indisponíveis"],
+    report = DayReport(date(2026, 12, 11), [], 20, 0, skipped=["La Liga: odds indisponíveis (Betclic)"],
                        recent=Performance(4, 3, 0.08, 0.02, 1), overall=Performance(4, 3, 0.08, 0.02, 1))
     text = "\n".join(ReportBuilder().build(report))
-    assert "Hoje não há apostas com valor suficiente" in text and "Exposição" not in text
+    assert "Nenhum jogo das próximas horas cumpre os critérios" in text and "Exposição" not in text
     assert "📒 Últimos 30 dias: 3/4 ganhas · resultado +2,0% da banca · ROI 25,0%" in text
-    assert "⏳ 1 apostas por liquidar" in text and "La Liga: odds da Betclic indisponíveis" in text
+    assert "⏳ 1 apostas por liquidar" in text and "La Liga: odds indisponíveis (Betclic)" in text
+
+
+def test_report_says_when_there_were_no_odds_at_all():
+    text = "\n".join(ReportBuilder().build(DayReport(date(2026, 12, 11), [], 0, 0)))
+    assert "Não foi possível obter odds de nenhum jogo hoje" in text
 
 
 def test_long_reports_are_split_between_bets():
@@ -329,7 +334,7 @@ def test_daily_run_sends_once_records_picks_and_reports_problems(tmp_path):
     assert daily.run(NOW) is True
     text = "\n".join(notifier.sent[0])
     assert "Vitória FC Porto" in text and "💰 Stake:" in text
-    assert "Premier League: odds da Betclic indisponíveis" in text
+    assert "Premier League: odds indisponíveis (Betclic)" in text
     assert "sem dados para Clube Inexistente – Rio Ave FC" in text
     assert ("FC Porto", "CD Tondela", "pt-PT") in news.calls
     assert all("SC Braga" != call[1] for call in news.calls)  # o jogo de daqui a 60 h não entra
@@ -367,3 +372,48 @@ def test_league_without_games_before_today_is_a_warning_not_a_crash(tmp_path):
     daily, notifier, _, _ = analysis(tmp_path, EVENTS)
     assert daily.run(datetime(2026, 8, 1, 9, 5, tzinfo=UTC)) is True  # antes do 1.º jogo da época sintética
     assert "sem jogos para estimar o modelo" in "\n".join(notifier.sent[0])
+
+
+# ---------- mínimo diário de apostas ----------
+
+def filler(home, edge, verdict="confirm") -> ValueBet:
+    b = bet(edge=edge, stake=0.005, verdict=verdict, home=home)
+    b.filler = True
+    return b
+
+
+def test_minimum_picks_are_completed_with_the_best_fillers():
+    finder = ValueFinder(StakeSettings(min_picks=3, filler_stake=0.005))
+    final = finder.finalize([bet(0.08, 0.02, home="Value")],
+                            [filler("Worse", -0.04), filler("Best", 0.01), filler("Avoid", 0.03, "avoid"),
+                             filler("Value", 0.02), filler("Doubt", 0.0, "caution")])
+    assert [b.home for b in final] == ["Value", "Best", "Doubt"]  # sem repetir o jogo nem as desaconselhadas
+    assert [b.filler for b in final] == [False, True, True]
+    assert [b.stake for b in final] == [0.02, 0.005, 0.0025]
+
+
+def test_no_fillers_when_there_is_enough_value():
+    finder = ValueFinder(StakeSettings(min_picks=2))
+    final = finder.finalize([bet(0.08, home="A"), bet(0.06, home="B")], [filler("C", 0.03)])
+    assert [b.home for b in final] == ["A", "B"]
+
+
+def test_relaxed_selection_ignores_the_minimum_edge_but_keeps_odds_and_agreement_limits():
+    finder = ValueFinder(StakeSettings())
+    fair = probs(0.50, 0.27, 0.23)  # igual ao mercado: sem valor
+    assert finder.best_bet("L", "C", event(), "a", "b", fair) is None
+    relaxed = finder.best_bet("L", "C", event(), "a", "b", fair, relaxed=True)
+    assert relaxed.filler and relaxed.edge < 0.04 and relaxed.stake == StakeSettings().filler_stake
+    blind = probs(0.95, 0.04, 0.01)  # só o "1" tem odd no intervalo, e aí o modelo discorda demasiado do mercado
+    assert finder.best_bet("L", "C", event(odds=(1.45, 5.5, 9.0)), "a", "b", blind, relaxed=True) is None
+
+
+def test_daily_run_always_suggests_at_least_three_when_there_are_games(tmp_path):
+    fair_events = {32: [event("FC Porto", "CD Tondela", (1.25, 6.0, 13.0)), event("SC Braga", "Rio Ave FC")],
+                   3: [event("Arsenal", "Burnley", (1.4, 4.6, 8.0)), event("Fulham", "Arsenal", (5.0, 4.0, 1.7))]}
+    daily, notifier, news, store = analysis(tmp_path, fair_events)
+    daily.run(NOW)
+    text = "\n".join(notifier.sent[0])
+    assert len(store.picks) >= 3
+    assert "🔸 Aposta de complemento" in text and "de complemento)" in text
+    assert len(news.calls) >= 3  # as de complemento também passam pelas notícias e pela análise

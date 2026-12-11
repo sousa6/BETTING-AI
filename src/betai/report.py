@@ -79,9 +79,12 @@ class ReportBuilder:
             f"⚽ {bet.event.home} – {bet.event.away}",
             f"👉 {bet.selection_label} @ {_odds(bet.odds)} ({bet.event.bookmaker})",
             f"📊 Probabilidade {_pct(bet.probability, 0)} (modelo {_pct(bet.model_probability, 0)} · "
-            f"mercado {_pct(bet.market_probability, 0)}) · valor esperado +{_pct(bet.edge)}",
+            f"mercado {_pct(bet.market_probability, 0)}) · valor esperado {'+' if bet.edge >= 0 else ''}"
+            f"{_pct(bet.edge)}",
             f"💰 Stake: {self.stake_text(bet.stake)}",
         ]
+        if bet.filler:
+            lines.insert(1, "🔸 Aposta de complemento (para o mínimo diário): sem o valor mínimo, stake reduzida")
         home, away = bet.context.get("home_team"), bet.context.get("away_team")
         if home and away:
             lines.append(f"📈 Forma: {bet.event.home} {home['form_last_6']} ({home['record_home']} em casa) · "
@@ -113,13 +116,16 @@ class ReportBuilder:
     def build(self, report: DayReport) -> list[str]:
         """Mensagens do relatório (divididas para caberem no limite do Telegram)."""
         exposure = sum(b.stake for b in report.bets)
+        fillers = sum(b.filler for b in report.bets)
         head = [f"🎯 Betting-AI · análises de {report.day:%d/%m/%Y}",
                 f"{report.matches_analysed} jogos analisados · {report.candidates} com valor · "
-                f"{len(report.bets)} apostas sugeridas"]
+                f"{len(report.bets)} apostas sugeridas" + (f" ({fillers} de complemento)" if fillers else "")]
         if report.bets:
             head.append(f"Exposição total: {self.stake_text(exposure)}")
+        elif not report.matches_analysed:
+            head.append("❌ Não foi possível obter odds de nenhum jogo hoje: não há apostas (ver avisos no fim).")
         else:
-            head.append("Hoje não há apostas com valor suficiente. Não apostar também é uma decisão. 👍")
+            head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos (odds e modelo vs mercado).")
         blocks = ["\n".join(head)] + [self.bet_block(i, b) for i, b in enumerate(report.bets)]
         footer = []
         if report.avoided:

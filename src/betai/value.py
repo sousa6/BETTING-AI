@@ -7,6 +7,10 @@ enormes (sinal de que falta informação ao modelo) são excluídas.
 
 Stake = fração de Kelly (por omissão 1/4) da Kelly completa, com limites por aposta e por dia:
     Kelly completa f* = (p × odd − 1) / (odd − 1)
+
+Mínimo diário: quando há menos de min_picks apostas com valor, o relatório é completado com as melhores das
+restantes (as de maior valor esperado, mesmo abaixo do mínimo ou negativo). São marcadas como complemento e levam
+uma stake fixa pequena (filler_stake): a Kelly daria zero, porque sem valor esperado positivo não há stake ótima.
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ class ValueBet:
         risks: Riscos apontados pela análise.
         news: Notícias relevantes apontadas pela análise.
         context: Padrões e confrontos diretos usados na análise.
+        filler: True se é uma aposta de complemento (sem o valor mínimo), para cumprir o mínimo diário.
     """
 
     league: str
@@ -78,6 +83,7 @@ class ValueBet:
     risks: list[str] = field(default_factory=list)
     news: list[str] = field(default_factory=list)
     context: dict = field(default_factory=dict)
+    filler: bool = False
 
     @property
     def selection_label(self) -> str:
@@ -93,8 +99,13 @@ class ValueFinder:
         self.rules = rules
 
     def best_bet(self, league: str, code: str, event: OddsEvent, home: str, away: str,
-                 prediction: Probabilities) -> ValueBet | None:
-        """A seleção com mais valor do jogo, se passar todos os filtros (uma aposta por jogo, no máximo)."""
+                 prediction: Probabilities, relaxed: bool = False) -> ValueBet | None:
+        """A seleção com mais valor do jogo, se passar os filtros (uma aposta por jogo, no máximo).
+
+        Args:
+            relaxed: Para as apostas de complemento: só exige o intervalo de odds e que modelo e mercado não
+                discordem demasiado (sem valor nem probabilidade mínimos).
+        """
         r = self.rules
         market = fair_probabilities(event.odds)
         best: ValueBet | None = None
@@ -102,31 +113,42 @@ class ValueFinder:
             odds, model_p, market_p = event.odds[selection], prediction.outcome(selection), market[selection]
             probability = r.model_weight * model_p + (1 - r.model_weight) * market_p
             edge = probability * odds - 1
-            if not (r.min_odds <= odds <= r.max_odds) or probability < r.min_probability or edge < r.min_edge:
+            if not (r.min_odds <= odds <= r.max_odds) or abs(model_p - market_p) > r.max_disagreement:
                 continue
-            if abs(model_p - market_p) > r.max_disagreement:
+            if not relaxed and (probability < r.min_probability or edge < r.min_edge):
                 continue
             bet = ValueBet(league, code, event, home, away, selection, odds, model_p, market_p, probability, edge,
-                           stake=r.kelly_fraction * kelly(probability, odds), prediction=prediction)
+                           stake=r.filler_stake if relaxed else r.kelly_fraction * kelly(probability, odds),
+                           prediction=prediction, filler=relaxed)
             if best is None or bet.edge > best.edge:
                 best = bet
         return best
 
-    def finalize(self, bets: list[ValueBet]) -> list[ValueBet]:
+    def finalize(self, bets: list[ValueBet], fillers: list[ValueBet] | None = None) -> list[ValueBet]:
         """Stakes finais: retira as desaconselhadas, reduz as de cautela, aplica os limites e ordena por valor.
 
-        A exposição total do dia nunca passa max_daily_exposure (as stakes são reduzidas na mesma proporção).
+        Se ficarem menos de min_picks apostas com valor, junta as melhores de complemento (não desaconselhadas,
+        de jogos ainda sem aposta), com a stake de complemento. A exposição total do dia nunca passa
+        max_daily_exposure (as stakes são reduzidas na mesma proporção).
         """
         r = self.rules
         kept = []
         for bet in bets:
             if bet.verdict == "avoid":
                 continue
-            stake = bet.stake * (r.caution_factor if bet.verdict == "caution" else 1.0)
-            stake = min(stake, r.max_stake)
+            stake = min(bet.stake * (r.caution_factor if bet.verdict == "caution" else 1.0), r.max_stake)
             if stake >= r.min_stake:
                 kept.append(replace(bet, stake=stake))
         kept = sorted(kept, key=lambda b: b.edge, reverse=True)[: r.max_picks]
+        used = {(b.home, b.away) for b in kept}
+        for extra in sorted(fillers or [], key=lambda b: b.edge, reverse=True):
+            if len(kept) >= r.min_picks:
+                break
+            if extra.verdict == "avoid" or (extra.home, extra.away) in used:
+                continue
+            factor = r.caution_factor if extra.verdict == "caution" else 1.0
+            kept.append(replace(extra, stake=r.filler_stake * factor, filler=True))
+            used.add((extra.home, extra.away))
         total = sum(b.stake for b in kept)
         if total > r.max_daily_exposure:
             scale = r.max_daily_exposure / total

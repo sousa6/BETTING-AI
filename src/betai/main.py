@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .analyst import BetAnalyst
-from .bookmakers import Betclic
+from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .config import load_settings
 from .http import make_session
 from .llm import LLMClient
@@ -54,11 +54,17 @@ def main(argv: list[str] | None = None) -> int:
     llm = LLMClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url,
                     reasoning_effort=settings.llm_reasoning_effort)
     store = StateStore(settings.state_path)
+    sources: list[Bookmaker] = [Betclic(session)]
+    if settings.odds_api_key:  # a Betclic recusa os servidores do GitHub: a The Odds API é a alternativa
+        sports = {lg.betclic_id: lg.odds_api_sport for lg in settings.leagues if lg.odds_api_sport}
+        sources.append(TheOddsApi(session, settings.odds_api_key, sports))
+    else:
+        log.info("Sem ODDS_API_KEY: só a leitura direta da Betclic")
     m = settings.model
     analysis = DailyAnalysis(
         settings=settings,
         results=FootballDataSource(session, m.seasons_back),
-        bookmakers=[Betclic(session)],
+        bookmakers=[FallbackBookmaker(sources)],
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
         finder=ValueFinder(settings.stake),

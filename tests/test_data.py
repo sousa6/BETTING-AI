@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from betai.bookmakers import Betclic, BookmakerUnavailable
+from betai.bookmakers import Betclic, BookmakerUnavailable, FallbackBookmaker, TheOddsApi
 from betai.model import PoissonModel
 from betai.patterns import PatternAnalyzer
 from betai.results import MatchResult, parse_results, season_code
@@ -161,3 +161,76 @@ def test_patterns_table_form_venue_and_h2h():
         "22/09/2026 Benfica 0-0 Porto", "01/09/2026 Porto 2-1 Benfica", "01/03/2026 Benfica 1-0 Porto"]
     assert analyzer.team("Nobody", "home") is None
     assert porto.as_dict("home")["record_home"] == "1V 0E 0D"
+
+
+# ---------- The Odds API e troca de fonte ----------
+
+ODDS_API_EVENTS = [
+    {"id": "1", "sport_key": "soccer_epl", "commence_time": "2026-12-12T15:00:00Z", "home_team": "Liverpool",
+     "away_team": "Leeds United", "bookmakers": [
+         {"key": "other", "markets": [{"key": "h2h", "outcomes": [{"name": "Liverpool", "price": 9.0}]}]},
+         {"key": "betclic_fr", "title": "Betclic (FR)", "markets": [{"key": "h2h", "outcomes": [
+             {"name": "Leeds United", "price": 4.6}, {"name": "Draw", "price": 4.0},
+             {"name": "Liverpool", "price": 1.72}]}]}]},
+    {"id": "2", "commence_time": "2026-12-12T17:30:00Z", "home_team": "A", "away_team": "B",
+     "bookmakers": [{"key": "betclic_fr", "markets": [{"key": "h2h", "outcomes": [{"name": "A", "price": 2.0}]}]}]},
+    {"id": "3", "commence_time": "2026-12-12T17:30:00Z", "home_team": "C", "away_team": "D", "bookmakers": []},
+]
+
+
+def test_the_odds_api_reads_the_betclic_1x2_by_team_name():
+    events = TheOddsApi(None, "k", {3: "soccer_epl"}).parse(ODDS_API_EVENTS, "https://www.betclic.pt/x-c3")
+    assert len(events) == 1
+    assert events[0].odds == {"1": 1.72, "X": 4.0, "2": 4.6} and events[0].home == "Liverpool"
+    assert events[0].kickoff == datetime(2026, 12, 12, 15, 0, tzinfo=UTC) and events[0].bookmaker == "Betclic FR"
+
+
+class FakeResponse:
+    def __init__(self, status, payload=None):
+        self.status_code, self._payload, self.text, self.headers = status, payload, "erro", {}
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, response):
+        self.response, self.calls = response, []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append((url, params))
+        return self.response
+
+
+def test_the_odds_api_request_and_refusal_without_leaking_the_key(caplog):
+    session = FakeSession(FakeResponse(200, ODDS_API_EVENTS))
+    api = TheOddsApi(session, "SECRET", {3: "soccer_epl"})
+    assert len(api.fetch(3)) == 1
+    url, params = session.calls[0]
+    assert url.endswith("/v4/sports/soccer_epl/odds") and params["bookmakers"] == "betclic_fr"
+    assert params["regions"] == "fr" and params["markets"] == "h2h"
+    with pytest.raises(BookmakerUnavailable) as refused:
+        TheOddsApi(FakeSession(FakeResponse(401)), "SECRET", {3: "soccer_epl"}).fetch(3)
+    assert "SECRET" not in str(refused.value)
+    with pytest.raises(BookmakerUnavailable):
+        api.fetch(99)  # liga sem chave no config
+
+
+class Source:
+    def __init__(self, name, events=None):
+        self.name, self.events, self.calls = name, events, 0
+
+    def fetch(self, competition_id):
+        self.calls += 1
+        if self.events is None:
+            raise BookmakerUnavailable(f"{self.name} recusou")
+        return self.events
+
+
+def test_fallback_uses_the_first_source_that_answers():
+    blocked, api, unused = Source("Betclic"), Source("Betclic FR", ["e"]), Source("Outra", ["x"])
+    assert FallbackBookmaker([blocked, api, unused]).fetch(3) == ["e"]
+    assert (blocked.calls, api.calls, unused.calls) == (1, 1, 0)
+    with pytest.raises(BookmakerUnavailable) as both:
+        FallbackBookmaker([Source("Betclic"), Source("Betclic FR")]).fetch(3)
+    assert "Betclic recusou" in str(both.value) and "Betclic FR recusou" in str(both.value)

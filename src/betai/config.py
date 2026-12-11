@@ -18,12 +18,14 @@ class League:
         code: Código da divisão no football-data.co.uk ("P1", "E0").
         betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32).
         news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
+        odds_api_sport: Chave da liga na The Odds API ("soccer_epl"), usada quando a Betclic recusa a leitura.
     """
 
     name: str
     code: str
     betclic_id: int
     news_market: str = "en-GB"
+    odds_api_sport: str | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class StakeSettings:
     max_daily_exposure: float = 0.10
     max_picks: int = 6
     caution_factor: float = 0.5
+    min_picks: int = 3
+    filler_stake: float = 0.005
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,7 @@ class Settings:
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
     llm_base_url: str | None = None
+    odds_api_key: str | None = field(default=None, repr=False)
 
 
 def load_dotenv(path: Path) -> None:
@@ -113,8 +118,8 @@ def load_settings(root: Path) -> Settings:
     """
     load_dotenv(root / ".env")
     raw = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8")) or {}
-    leagues = tuple(League(str(x["name"]), str(x["code"]), int(x["betclic_id"]), str(x.get("news_market", "en-GB")))
-                    for x in raw.get("leagues") or [])
+    leagues = tuple(League(str(x["name"]), str(x["code"]), int(x["betclic_id"]), str(x.get("news_market", "en-GB")),
+                           x.get("odds_api_sport")) for x in raw.get("leagues") or [])
     bankroll = raw.get("bankroll_eur")
     return Settings(
         leagues=leagues,
@@ -133,4 +138,5 @@ def load_settings(root: Path) -> Settings:
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),
         llm_base_url=env("LLM_BASE_URL"),
+        odds_api_key=env("ODDS_API_KEY"),
     )

@@ -64,8 +64,9 @@ stake:
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham
 news_max_age_hours: 72
 
-# Modelo LLM (o mesmo do U23 Scout); pode ser sobreposto pelas variáveis LLM_MODEL e LLM_REASONING_EFFORT.
-llm_model: "gpt-6-luna"
+# Modelo LLM: "claude-…" usa a API da Anthropic (ANTHROPIC_API_KEY); outro nome usa uma API compatível com a
+# OpenAI (LLM_API_KEY, LLM_BASE_URL). Pode ser sobreposto pelas variáveis LLM_MODEL e LLM_REASONING_EFFORT.
+llm_model: "claude-opus-5-5"
 llm_reasoning_effort: "xhigh"
 
 state_path: state/state.json

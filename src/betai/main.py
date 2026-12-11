@@ -14,7 +14,7 @@ from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .config import load_settings
 from .formations import EspnFormations, FormationStore
 from .http import make_session
-from .llm import LLMClient
+from .llm import make_llm
 from .model import PoissonModel
 from .names import TeamMatcher
 from .news import NewsSearch
@@ -53,12 +53,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.test_telegram:
         return 0 if notifier.send(["🎯 Betting-AI: teste de ligação ✅"]) else 1
-    if not settings.llm_api_key:
-        log.error("Falta LLM_API_KEY")
+    claude = settings.llm_model.startswith("claude-")
+    if not (settings.anthropic_api_key if claude else settings.llm_api_key):
+        log.error("Falta %s", "ANTHROPIC_API_KEY" if claude else "LLM_API_KEY")
         return 2
 
-    llm = LLMClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url,
-                    reasoning_effort=settings.llm_reasoning_effort)
+    llm = make_llm(settings.llm_api_key, settings.llm_model, settings.llm_base_url,
+                   reasoning_effort=settings.llm_reasoning_effort, anthropic_api_key=settings.anthropic_api_key)
     store = StateStore(settings.state_path)
     sources: list[Bookmaker] = [Betclic(session)]
     if settings.odds_api_key:  # a Betclic recusa os servidores do GitHub: a The Odds API é a alternativa

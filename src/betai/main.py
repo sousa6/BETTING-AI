@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
@@ -35,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="envia mesmo que já tenha enviado hoje ou antes da hora")
     parser.add_argument("--evening", action="store_true", help="envia já a performance do dia")
     parser.add_argument("--morning", action="store_true", help="envia já o relatório da manhã")
+    parser.add_argument("--day", help="relatório para os jogos desse dia: 'tomorrow' ou AAAA-MM-DD (já, uma vez)")
     parser.add_argument("--test-telegram", action="store_true", help="envia uma mensagem de teste e termina")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -81,8 +83,13 @@ def main(argv: list[str] | None = None) -> int:
         formations=EspnFormations(session, FormationStore(settings.formations_path), settings.formations_budget),
     )
     mode = "evening" if args.evening else "morning" if args.morning else None
-    analysis.run(datetime.now(UTC), force=args.force or args.dry_run or mode is not None, persist=not args.dry_run,
-                 mode=mode)
+    now = datetime.now(UTC)
+    day = None
+    if args.day:
+        local_today = now.astimezone(ZoneInfo(settings.timezone)).date()
+        day = local_today + timedelta(days=1) if args.day == "tomorrow" else date.fromisoformat(args.day)
+    analysis.run(now, force=args.force or args.dry_run or mode is not None, persist=not args.dry_run,
+                 mode=mode, day=day)
     return 0
 
 

@@ -66,7 +66,8 @@ class DailyAnalysis:
         self.history = PickHistory(store.picks)
         self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur)
 
-    def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None) -> bool:
+    def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None,
+            day: date | None = None) -> bool:
         """Corre o que for devido agora: o relatório da manhã, a performance da noite ou nada.
 
         Args:
@@ -74,6 +75,8 @@ class DailyAnalysis:
             force: Corre mesmo que já tenha corrido hoje ou ainda não seja a hora.
             persist: Grava o estado e regista as apostas (False no --dry-run).
             mode: "morning" ou "evening" para escolher; None = conforme a hora.
+            day: Relatório para os jogos desse dia (ex.: amanhã), em vez das próximas horas; conta como o relatório
+                desse dia, para a corrida automática da manhã não o repetir.
 
         Returns:
             True se foi enviada alguma mensagem.
@@ -83,6 +86,8 @@ class DailyAnalysis:
         self._collect_formations(today, persist)
         hour, minute = (int(x) for x in self.settings.evening_report_time.split(":"))
         evening = (local.hour, local.minute) >= (hour, minute)
+        if day is not None:
+            return self._morning(now, local, force, persist, day)
         if mode == "evening" or (mode is None and evening):
             return self._evening(now, today, force, persist)
         return self._morning(now, local, force, persist)
@@ -137,13 +142,20 @@ class DailyAnalysis:
         names = self.matcher.resolve(league.code, espn_names, fitted.teams)
         return FormationAnalyzer(games, names, fitted)
 
-    def _morning(self, now: datetime, local: datetime, force: bool, persist: bool) -> bool:
-        """Relatório da manhã (uma vez por dia, a partir de report_hour)."""
+    def _morning(self, now: datetime, local: datetime, force: bool, persist: bool, day: date | None = None) -> bool:
+        """Relatório da manhã (uma vez por dia, a partir de report_hour): jogos das próximas horas ou de `day`."""
         today = local.date()
-        if self.store.meta.get("last_report") == today.isoformat() and not force:
-            log.info("O relatório de %s já foi enviado", today)
+        report_day = day or today
+        if day is None:
+            window = (now, now + timedelta(hours=self.settings.horizon_hours))
+        else:
+            tz = ZoneInfo(self.settings.timezone)
+            start = datetime.combine(day, datetime.min.time(), tz)
+            window = (max(now, start), start + timedelta(days=1))
+        if self.store.meta.get("last_report") == report_day.isoformat() and not force:
+            log.info("O relatório de %s já foi enviado", report_day)
             return False
-        if local.hour < self.settings.report_hour and not force:  # o cron externo acorda o bot a toda a hora
+        if day is None and local.hour < self.settings.report_hour and not force:  # o cron acorda o bot a toda a hora
             log.info("Ainda não são %02d:00 em %s: a análise do dia fica para depois", self.settings.report_hour,
                      self.settings.timezone)
             return False
@@ -152,7 +164,7 @@ class DailyAnalysis:
             self.history.settle_live(self.scores, espn, now)
         candidates, fillers, analysed, warnings, all_results = [], [], 0, [], []
         for league in self.settings.leagues:
-            scan = self._scan(league, now, today)
+            scan = self._scan(league, window, today)
             candidates += scan.candidates
             fillers += scan.fillers
             analysed += scan.analysed
@@ -166,17 +178,18 @@ class DailyAnalysis:
         extra, extra_avoided = self._review(fillers, now, missing + 2) if missing else ([], [])
         bets = self.finder.finalize(reviewed, extra)
         avoided += extra_avoided
-        report = DayReport(today, bets, analysed, len(candidates), avoided, warnings,
-                           recent=self.history.performance(today, 30), overall=self.history.performance(today))
+        report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
+                           recent=self.history.performance(today, 30), overall=self.history.performance(today),
+                           issued=today, whole_day=day is not None)
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
-            self.history.record(bets, today)
-            self.store.meta["last_report"] = today.isoformat()
+            self.history.record(bets, report_day)
+            self.store.meta["last_report"] = report_day.isoformat()
         if persist:
             self.store.save()
         return sent
 
-    def _scan(self, league: League, now: datetime, today: date) -> LeagueScan:
+    def _scan(self, league: League, window: tuple[datetime, datetime], today: date) -> LeagueScan:
         """Modelo, padrões e odds de uma liga; devolve as apostas com valor (a melhor por jogo)."""
         results = self.results.load(league.code, today)
         if not results:
@@ -189,7 +202,7 @@ class DailyAnalysis:
         season = [r for r in results if season_code(r.day) == current]
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
         tactics = self._tactics(league, fitted)
-        events, warnings = self._events(league, now)
+        events, warnings = self._events(league, window)
         names = self.matcher.resolve(league.code, [n for e in events for n in (e.home, e.away)], fitted.teams)
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
@@ -211,13 +224,19 @@ class DailyAnalysis:
         extra = [b for key, b in fillers.items() if key not in best]
         return LeagueScan(list(best.values()), extra, analysed, results, warnings)
 
-    def _events(self, league: League, now: datetime) -> tuple[list[OddsEvent], list[str]]:
-        """Jogos com odds dentro do horizonte (das próximas horas), de todas as casas."""
-        end = now + timedelta(hours=self.settings.horizon_hours)
+    def _events(self, league: League, window: tuple[datetime, datetime]) -> tuple[list[OddsEvent], list[str]]:
+        """Jogos com odds dentro da janela, de todas as casas, sem os que já têm aposta sugerida.
+
+        As janelas de relatórios seguidos podem sobrepor-se (24 h a partir da hora de cada um): um jogo já
+        sugerido não volta a entrar.
+        """
+        start, end = window
+        picked = {(p.get("event_home"), p.get("event_away"), p.get("kickoff")) for p in self.store.picks}
         events, warnings = [], []
         for bookmaker in self.bookmakers:
             try:
-                events += [e for e in bookmaker.fetch(league.betclic_id) if now <= e.kickoff <= end]
+                events += [e for e in bookmaker.fetch(league.betclic_id) if start <= e.kickoff <= end
+                           and (e.home, e.away, e.kickoff.isoformat()) not in picked]
             except BookmakerUnavailable as exc:
                 log.warning("%s", exc)
                 warnings.append(f"{league.name}: odds indisponíveis ({bookmaker.name})")

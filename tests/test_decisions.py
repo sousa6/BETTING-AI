@@ -463,3 +463,26 @@ def test_at_most_max_picks_value_bets_by_highest_expected_value():
 def test_default_rules_need_five_percent_and_allow_three_to_ten_bets():
     rules = StakeSettings()
     assert (rules.min_edge, rules.min_picks, rules.max_picks) == (0.05, 3, 10)
+
+
+SPREAD = {32: [event("FC Porto", "CD Tondela", (1.9, 3.5, 4.2), hours=10),       # hoje 19:05
+              event("SC Braga", "Rio Ave FC", (2.0, 3.3, 3.9), hours=30),       # amanhã 15:05
+              event("FC Porto", "SC Braga", (2.0, 3.3, 3.9), hours=60)]}        # depois de amanhã
+
+
+def test_day_ahead_report_covers_that_day_only_and_counts_as_its_report(tmp_path):
+    daily, notifier, _, store = analysis(tmp_path, SPREAD)
+    assert daily.run(NOW + timedelta(hours=5), day=date(2026, 12, 12)) is True
+    text = "\n".join(notifier.sent[-1])
+    assert "Apostas de amanhã · 12/12/2026" in text and "analisados de 12/12" in text and "amanhã às 15:05" in text
+    assert [p["event_home"] for p in store.picks] == ["SC Braga"]
+    assert store.picks[0]["date"] == "2026-12-12" and store.meta["last_report"] == "2026-12-12"
+    assert daily.run(datetime(2026, 12, 12, 9, 30, tzinfo=UTC)) is False  # a manhã de amanhã não repete
+
+
+def test_games_already_picked_are_not_suggested_again(tmp_path):
+    daily, _, _, store = analysis(tmp_path, SPREAD)
+    assert daily.run(NOW) is True  # próximas 24 h: o jogo de hoje
+    assert [p["event_home"] for p in store.picks] == ["FC Porto"]
+    assert daily.run(NOW + timedelta(hours=8), force=True) is True  # janela sobreposta: o de hoje não volta
+    assert [p["event_home"] for p in store.picks] == ["FC Porto", "SC Braga"]

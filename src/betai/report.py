@@ -36,6 +36,8 @@ class DayReport:
         skipped: Problemas da execução (ligas sem odds, equipas sem dados…).
         recent: Desempenho dos últimos 30 dias.
         overall: Desempenho desde o início.
+        issued: Dia em que o relatório é enviado (por omissão, `day`): as horas dizem "hoje"/"amanhã" a partir dele.
+        whole_day: Se analisa os jogos do dia inteiro (relatório antecipado) em vez das próximas 24 h.
     """
 
     day: date
@@ -46,6 +48,8 @@ class DayReport:
     skipped: list[str] = field(default_factory=list)
     recent: Performance | None = None
     overall: Performance | None = None
+    issued: date | None = None
+    whole_day: bool = False
 
 
 @dataclass
@@ -209,7 +213,10 @@ class ReportBuilder:
     def build(self, report: DayReport) -> list[str]:
         """Mensagens do relatório da manhã (divididas para caberem no limite do Telegram)."""
         total = sum(b.stake for b in report.bets)
-        head = [f"🎯 <b>Apostas do dia · {report.day:%d/%m/%Y}</b>"]
+        issued = report.issued or report.day
+        ahead = (report.day - issued).days
+        label = "do dia" if ahead <= 0 else "de amanhã" if ahead == 1 else "do dia"
+        head = [f"🎯 <b>Apostas {label} · {report.day:%d/%m/%Y}</b>"]
         if report.bets:
             count = len(report.bets)
             euros = f" ({_eur(total * self.bankroll)})" if self.bankroll else ""
@@ -218,10 +225,11 @@ class ReportBuilder:
             head.append("❌ Não foi possível obter odds de nenhum jogo hoje: sem apostas (ver avisos no fim).")
         else:
             head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos: hoje não há apostas.")
-        head.append(f"<i>{report.matches_analysed} jogos analisados nas próximas 24 h</i>")
+        scope = f"de {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
+        head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
         blocks = ["\n".join(head)]
         for i, bet in enumerate(report.bets):
-            blocks += [SEPARATOR, self.bet_block(i, bet, report.day)]
+            blocks += [SEPARATOR, self.bet_block(i, bet, issued)]
         footer = []
         if report.avoided:
             footer.append("🚫 <b>Ficaram de fora pelas notícias:</b>\n"

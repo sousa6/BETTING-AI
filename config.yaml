@@ -69,6 +69,20 @@ stake:
   derived_max_favourite: 0.60
   derived_max_line_distance: 1.0
 
+# Estratégia do dia (secção "🧠 Estratégia do dia" no fim do relatório): as mesmas apostas e stakes da lista, com a
+# probabilidade de terminar o dia com lucro, o lucro esperado e os casos extremos. O plano só pode reduzir a metade a
+# stake de apostas de valor (das max_reallocate de maior stake) quando isso sobe a probabilidade de lucro, mantendo
+# pelo menos ev_share do valor esperado; e só junta uma múltipla (max_legs ≥ 2) se subir essa probabilidade.
+strategy:
+  max_legs: 1             # 1 = só simples (no backtest, a dupla "segura" vale ~−7% do apostado e a tripla −12%)
+  ev_share: 0.25
+  min_combo_edge: 0.04    # valor mínimo de uma múltipla (com max_legs ≥ 2)
+  max_combo_odds: 10.0
+  max_reallocate: 6
+  fun_stake: 0.005        # dia sem apostas: a aposta opcional "menos má" (0 = não sugerir)
+  fun_min_probability: 0.5
+  compare_multiple: true  # mostra a dupla mais provável do dia, com os números dela, para comparar
+
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham
 news_max_age_hours: 72

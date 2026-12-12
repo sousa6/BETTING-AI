@@ -23,7 +23,7 @@ from .corner_screen import CornerDesk, CornerGame
 from .espn_context import EspnLeagueContext
 from .fatigue_source import EspnSheetSource, SheetStore
 from .formations import EspnFormations
-from .markets import MarketBook
+from .markets import MarketBook, is_corner
 from .model import FittedModel, PoissonModel, Probabilities
 from .names import TeamMatcher
 from .news import NewsSearch
@@ -249,7 +249,9 @@ class DailyAnalysis:
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
                            already=sum(not p.get("high") for p in same_day), strategy=plan, multiple=multiple,
-                           min_picks=self.finder.rules.min_picks)
+                           min_picks=self.finder.rules.min_picks,
+                           corners=self.corners.summary(corner_games, sum(is_corner(b.market) for b in bets))
+                           if self.corners else "")
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
             self.history.record(bets + high_list, report_day, now)

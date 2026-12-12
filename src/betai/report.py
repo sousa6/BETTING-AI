@@ -59,6 +59,7 @@ class DayReport:
         strategy: Plano do dia (strategy.DayPlanner); None = sem a secção da estratégia.
         multiple: Múltipla mais provável do dia, para comparar na estratégia (None = sem comparação).
         min_picks: Mínimo de apostas por dia (para a nota sobre os complementos).
+        corners: Linha dos cantos no resumo (CornerDesk.summary; vazia = sem a linha).
     """
 
     day: date
@@ -76,6 +77,7 @@ class DayReport:
     strategy: Plan | None = None
     multiple: Bet | None = None
     min_picks: int | None = None
+    corners: str = ""
 
 
 @dataclass
@@ -391,6 +393,8 @@ class ReportBuilder:
             head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos: hoje não há apostas.")
         scope = f"de {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
         head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
+        if report.corners:
+            head.append(f"<i>{escape(report.corners)}</i>")
         parts = ["\n".join(head)]
         if report.bets:
             parts.append("\n".join(self.summary_line(i, b, issued) for i, b in enumerate(report.bets)))

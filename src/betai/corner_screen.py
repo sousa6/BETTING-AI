@@ -146,6 +146,7 @@ class CornerDesk:
         self.pinnacle = pinnacle
         self.model = model or CornerModel()
         self.priced = PinnacleCorners.priced(settings.corners_reference_markets)
+        self.compared = 0  # jogos desta execução com o preço de cantos da Pinnacle (ver price)
 
     def fit(self, results: Iterable[MatchResult], today: date) -> FittedCorners | None:
         """Modelo de cantos ajustado com os resultados (None se nenhum jogo tiver cantos e odds de fecho)."""
@@ -228,4 +229,29 @@ class CornerDesk:
             game.info.update(corner_context(game.prediction.corners, game.books, fair,  # type: ignore[arg-type]
                                             game.event.home, game.event.away))
             priced.append((game, replace(game.reference, exact={**(game.reference.exact or {}), **fair})))
+        self.compared += len(priced)
         return priced
+
+    def summary(self, games: Iterable[CornerGame], corner_bets: int) -> str:
+        """Linha dos cantos para o resumo do relatório: o que foi visto e porque há (ou não há) apostas de cantos.
+
+        Vazia quando nenhum jogo teve cantos na casa (ex.: a Betclic recusou a leitura).
+
+        Args:
+            games: Jogos da execução com cantos (os de CornerDesk.prepare).
+            corner_bets: Apostas de cantos que ficaram na lista.
+        """
+        with_books = [g for g in games if g.books]
+        if not with_books:
+            return ""
+        margins = [overround(book) for g in with_books if (book := main_line(g.books, "corners_total"))]
+        margin = f" (margem média de {100 * sum(margins) / len(margins):.0f}% no total)" if margins else ""
+        head = f"🚩 Cantos: {len(with_books)} jogo{'s' if len(with_books) != 1 else ''} com cantos na Betclic{margin}"
+        hopeful = sum(g.edge is not None and g.edge >= self.settings.corners_screen_edge for g in with_books)
+        if not hopeful:
+            return f"{head}; nenhuma linha com valor aparente pelo nosso modelo: sem apostas de cantos."
+        compared = (f"{self.compared} comparado{'s' if self.compared != 1 else ''} com a Pinnacle"
+                    if self.compared else "sem o preço de cantos da Pinnacle")
+        bets = f"{corner_bets} aposta{'s' if corner_bets != 1 else ''} de cantos" if corner_bets else \
+            "nenhuma aposta de cantos"
+        return f"{head}; {hopeful} com valor aparente, {compared}: {bets}."

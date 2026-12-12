@@ -175,6 +175,9 @@ def test_a_corner_value_bet_appears_only_with_the_pinnacle_corner_price(tmp_path
     prompt = next(user for _, user in llm.prompts if "Mais de 9,5 cantos" in user)
     assert '"market": "Cantos"' in prompt and "Cantos esperados" in prompt and '"source": "pinnacle"' in prompt
 
+    assert "🚩 Cantos: 2 jogos com cantos na Betclic" in text
+    assert "2 com valor aparente, 1 comparado com a Pinnacle: 1 aposta de cantos." in text  # o outro sem preço
+
     without, notifier2, store2, _, _ = corner_analysis(tmp_path / "sem", None, corners_screen_edge=-1.0)
     assert without.run(NOW) is True
     assert not [p for p in store2.picks if p["market"].startswith("corners")]
@@ -187,6 +190,8 @@ def test_no_credits_are_spent_when_the_screen_finds_nothing_or_credits_are_low(t
     daily, _, store, book, _ = corner_analysis(tmp_path, picky, corners_screen_edge=5.0)
     daily.run(NOW)
     assert picky.calls == [] and book.corner_calls  # leu os cantos da Betclic, não pediu a Pinnacle
+    assert "nenhuma linha com valor aparente pelo nosso modelo: sem apostas de cantos." in plain(
+        "\n".join(daily.notifier.sent[0]))
     poor = FakeCorners(PORTO_FAIR)
     daily, notifier, _, _, _ = corner_analysis(tmp_path / "pobre", poor, remaining=40, corners_screen_edge=-1.0)
     daily.run(NOW)
@@ -258,3 +263,11 @@ def test_events_from_other_bookmakers_share_the_corner_context(tmp_path):
     scan = daily._scan(league, (NOW, NOW + timedelta(hours=24)), NOW.date())
     porto = next(g for g in scan.corners if g.home == "Porto")
     assert porto.event.bookmaker == "Betclic" and porto.books == BOOKS
+
+
+def test_corner_summary_is_empty_without_corner_books_and_counts_games_without_the_pinnacle():
+    desk = CornerDesk(settings(corners_screen_edge=0.0))
+    assert desk.summary([], 0) == "" and desk.summary([replace(game(0.3), books=[])], 0) == ""
+    line = desk.summary([game(0.3), game(-0.1)], 0)
+    assert line.startswith("🚩 Cantos: 2 jogos com cantos na Betclic (margem média de")
+    assert line.endswith("1 com valor aparente, sem o preço de cantos da Pinnacle: nenhuma aposta de cantos.")

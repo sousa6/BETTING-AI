@@ -1,4 +1,4 @@
-"""Resultados históricos das ligas (football-data.co.uk: CSV grátis com golos, xG e odds de fecho)."""
+"""Resultados históricos das ligas (football-data.co.uk: CSV grátis com golos, xG, cantos e odds de fecho)."""
 
 from __future__ import annotations
 
@@ -34,6 +34,8 @@ class MatchResult:
         closing: Probabilidades sem margem das odds de fecho de uma casa de referência, por mercado
             ({"1x2": {"1": p, …}, "totals": {"O2.5": p, "U2.5": p}}); vazio se o ficheiro não as tiver. Servem
             para o CLV (ver CLOSING_SOURCES).
+        home_corners: Cantos da equipa da casa (coluna HC), se o ficheiro os tiver.
+        away_corners: Cantos da equipa de fora (coluna AC).
     """
 
     league: str
@@ -47,6 +49,15 @@ class MatchResult:
     home_ht: int | None = None
     away_ht: int | None = None
     closing: dict[str, dict[str, float]] = field(default_factory=dict)
+    home_corners: int | None = None
+    away_corners: int | None = None
+
+    @property
+    def corners(self) -> tuple[int, int] | None:
+        """Cantos (casa, fora), ou None se faltar algum."""
+        if self.home_corners is None or self.away_corners is None:
+            return None
+        return self.home_corners, self.away_corners
 
     @property
     def outcome(self) -> str:
@@ -73,6 +84,12 @@ def _float(value: str | None) -> float | None:
         return float(value) if value not in (None, "") else None
     except ValueError:
         return None
+
+
+def _count(value: str | None) -> int | None:
+    """Contagem inteira de uma célula do CSV (None se vazia ou inválida)."""
+    number = _float(value)
+    return None if number is None else int(number)
 
 
 def _day(value: str) -> date | None:
@@ -122,7 +139,8 @@ def parse_results(text: str, league: str) -> list[MatchResult]:
         results.append(MatchResult(league, day, row["HomeTeam"].strip(), row["AwayTeam"].strip(), int(home_goals),
                                    int(away_goals), _float(row.get("HxG")), _float(row.get("AxG")),
                                    None if home_ht is None else int(home_ht),
-                                   None if away_ht is None else int(away_ht), _closing(row)))
+                                   None if away_ht is None else int(away_ht), _closing(row),
+                                   _count(row.get("HC")), _count(row.get("AC"))))
     return sorted(results, key=lambda r: r.day)
 
 

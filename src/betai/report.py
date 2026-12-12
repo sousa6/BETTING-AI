@@ -13,6 +13,7 @@ from datetime import date
 from html import escape, unescape
 from zoneinfo import ZoneInfo
 
+from .markets import is_corner
 from .tracker import Performance
 from .value import ValueBet
 
@@ -179,7 +180,9 @@ class ReportBuilder:
         """Explicação escrita pelo código, quando o LLM não deu nenhuma (nunca há aposta sem porquê)."""
         parts = []
         home, away = bet.context.get("home_team"), bet.context.get("away_team")
-        if bet.market != "1x2" and bet.prediction:
+        if is_corner(bet.market):
+            parts += [text] if (text := ReportBuilder.corner_reason(bet)) else []
+        elif bet.market != "1x2" and bet.prediction:
             xg_home, xg_away = bet.prediction.expected_home, bet.prediction.expected_away
             goals = f"{xg_home:.1f} – {xg_away:.1f}".replace(".", ",")
             parts.append(f"O modelo espera {goals} golos ({bet.event.home} – {bet.event.away}).")
@@ -200,6 +203,15 @@ class ReportBuilder:
         if bet.filler:
             parts.append("É uma aposta de complemento: a melhor opção que sobrou num dia com poucas apostas de valor.")
         return " ".join(parts)
+
+    @staticmethod
+    def corner_reason(bet: ValueBet) -> str:
+        """Cantos esperados pelo nosso modelo ("Esperamos 5,8 – 4,1 cantos (A – B)."); vazio sem a previsão."""
+        info = bet.context.get("corners") or {}
+        if "expected_home" not in info:
+            return ""
+        expected = f"{info['expected_home']:.1f} – {info['expected_away']:.1f}".replace(".", ",")
+        return f"Esperamos {expected} cantos ({bet.event.home} – {bet.event.away})."
 
     def bet_block(self, number: int, bet: ValueBet, day: date, icon: str | None = None) -> str:
         """Bloco de uma aposta (icon substitui o número, ex. na lista "alta probabilidade")."""
@@ -312,6 +324,8 @@ class ReportBuilder:
         tag = " 🔸" if pick.get("filler") else ""
         if pick.get("half_time") and pick.get("market") == "ht":
             game += f" (intervalo {pick['half_time']})"
+        if pick.get("corners") and is_corner(pick.get("market")):
+            game += f" (cantos {pick['corners']})"
         label = escape(pick.get("selection_label", pick["selection"]))
         return f"{icon} <b>{game}</b>\n      {label} · odd {_odds(pick['odds'])} · {outcome}{tag}"
 

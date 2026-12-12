@@ -104,9 +104,14 @@ class PickHistory:
             })
 
     @staticmethod
-    def _apply(pick: dict, full_time: tuple[int, int], half_time: tuple[int, int] | None = None) -> bool:
-        """Liquida uma aposta com o resultado (e o do intervalo, se houver). False se faltar o do intervalo."""
-        won = markets.settle(pick.get("market", "1x2"), pick["selection"], full_time, half_time)
+    def _apply(pick: dict, full_time: tuple[int, int], half_time: tuple[int, int] | None = None,
+               corners: tuple[int, int] | None = None) -> bool:
+        """Liquida uma aposta com o resultado (e o do intervalo e os cantos, se houver).
+
+        Returns:
+            False se faltar o que a aposta precisa (o resultado ao intervalo ou os cantos): fica pendente.
+        """
+        won = markets.settle(pick.get("market", "1x2"), pick["selection"], full_time, half_time, corners)
         if won is None:
             return False
         pick["status"] = "won" if won else "lost"
@@ -114,10 +119,15 @@ class PickHistory:
         pick["score"] = f"{full_time[0]}-{full_time[1]}"
         if half_time is not None:
             pick["half_time"] = f"{half_time[0]}-{half_time[1]}"
+        if corners is not None and markets.is_corner(pick.get("market")):
+            pick["corners"] = f"{corners[0]}-{corners[1]}"
         return True
 
     def settle_live(self, scores: EspnScores, espn_leagues: dict[str, str], now: datetime) -> int:
         """Liquida as apostas pendentes dos últimos dias com o placar do próprio dia (ESPN).
+
+        O placar não tem os cantos: as apostas de cantos ficam pendentes até o football-data os publicar (ver
+        settle).
 
         Args:
             scores: Fonte do placar.
@@ -132,7 +142,7 @@ class PickHistory:
             kickoff = datetime.fromisoformat(pick["kickoff"])
             league = espn_leagues.get(pick["league"])
             if pick["status"] != "pending" or not league or now - kickoff < timedelta(minutes=105) \
-                    or now - kickoff > timedelta(days=4):
+                    or now - kickoff > timedelta(days=4) or markets.is_corner(pick.get("market")):
                 continue
             home_name, _, away_name = pick["match"].partition(" - ")
             score = scores.find(league, kickoff, [pick.get("event_home", home_name), pick["home"]],
@@ -150,7 +160,11 @@ class PickHistory:
                       key=lambda p: p["kickoff"])
 
     def settle(self, results: list[MatchResult]) -> int:
-        """Liquida as apostas pendentes cujo resultado já está nos dados. Devolve quantas foram liquidadas."""
+        """Liquida as apostas pendentes cujo resultado já está nos dados (as de cantos, com as colunas HC/AC).
+
+        Returns:
+            Quantas foram liquidadas.
+        """
         index = {(r.league, r.home, r.away): r for r in results}
         settled = 0
         for pick in self.picks:
@@ -161,7 +175,7 @@ class PickHistory:
             if not result or abs((result.day - kickoff).days) > 1:
                 continue
             half = None if result.home_ht is None else (result.home_ht, result.away_ht)
-            settled += self._apply(pick, (result.home_goals, result.away_goals), half)
+            settled += self._apply(pick, (result.home_goals, result.away_goals), half, result.corners)
         return settled
 
     def add_closing(self, results: list[MatchResult]) -> int:

@@ -68,6 +68,20 @@ stake:
   derived_max_edge: 0.15
   derived_max_favourite: 0.60
   derived_max_line_distance: 1.0
+  # Cantos: só com o preço de cantos da Pinnacle (sem ele, os cantos são só informação); valor mínimo de 3% e
+  # descartados acima de derived_max_edge.
+  corners_min_edge: 0.03
+
+# Cantos (ver «Cantos» no README): odds de cantos da Betclic (um pedido por jogo, 2,5 s entre pedidos) e modelo de
+# cantos para o contexto. O preço de cantos da Pinnacle (o único que dá apostas de cantos) custa 1 crédito da The Odds
+# API por mercado e por jogo: só se pede para os corners_reference_games jogos de maior valor aparente da execução
+# (odd da Betclic × probabilidade do nosso modelo − 1 ≥ corners_screen_edge) e nunca abaixo de odds_api_low_credits.
+# Mercados possíveis: alternate_totals_corners (total), alternate_team_totals_corners (cada equipa),
+# alternate_spreads_corners (handicap); "mais cantos" (1X2) não existe na Pinnacle.
+corners_enabled: true
+corners_reference_games: 3
+corners_reference_markets: [alternate_totals_corners]
+corners_screen_edge: 0.0
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham

@@ -1,0 +1,137 @@
+{
+ "games": 38,
+ "cases": [
+  {
+   "prior_strength": 200.0,
+   "home": "Benfica",
+   "away": "Porto",
+   "p_home": 0.42,
+   "p_away": 0.3,
+   "p_over25": 0.55,
+   "base_home": 0.9121850350773147,
+   "base_away": 0.6922980784891967,
+   "expected_home": 5.414959922017577,
+   "expected_away": 3.4041764032687736,
+   "probabilities": {
+    "corners_total|O9.5": 0.3899227889729268,
+    "corners_total|U8.5": 0.48578798013471086,
+    "corners_home|O4.5": 0.6007085013184784,
+    "corners_away|U3.5": 0.5711571470566121,
+    "corners_1x2|1": 0.6602312078990703,
+    "corners_1x2|X": 0.09394621554822535,
+    "corners_handicap|-1.5|1": 0.5546075934825343,
+    "corners_handicap|+2.5|2": 0.10955619064262236
+   }
+  },
+  {
+   "prior_strength": 200.0,
+   "home": "Porto",
+   "away": "Tondela",
+   "p_home": 0.75,
+   "p_away": 0.08,
+   "p_over25": 0.6,
+   "base_home": 0.9121850350773147,
+   "base_away": 0.6922980784891967,
+   "expected_home": 6.609071579266391,
+   "expected_away": 2.366520150395925,
+   "probabilities": {
+    "corners_total|O9.5": 0.4094120663245177,
+    "corners_total|U8.5": 0.46609747389427986,
+    "corners_home|O4.5": 0.7563542022221112,
+    "corners_away|U3.5": 0.7627429763447213,
+    "corners_1x2|1": 0.8513099303536845,
+    "corners_1x2|X": 0.054974186261848246,
+    "corners_handicap|-1.5|1": 0.7770441307477404,
+    "corners_handicap|+2.5|2": 0.03176977015008709
+   }
+  },
+  {
+   "prior_strength": 200.0,
+   "home": "Promovida",
+   "away": "Benfica",
+   "p_home": 0.2,
+   "p_away": 0.55,
+   "p_over25": 0.5,
+   "base_home": 0.9121850350773147,
+   "base_away": 0.6922980784891967,
+   "expected_home": 3.8628477473554765,
+   "expected_away": 3.982212455661161,
+   "probabilities": {
+    "corners_total|O9.5": 0.2710499103300686,
+    "corners_total|U8.5": 0.6132345794355305,
+    "corners_home|O4.5": 0.34907869327219226,
+    "corners_away|U3.5": 0.46178922466100136,
+    "corners_1x2|1": 0.4271388573768373,
+    "corners_1x2|X": 0.11801071540612146,
+    "corners_handicap|-1.5|1": 0.31570637859722644,
+    "corners_handicap|+2.5|2": 0.24080327524105613
+   }
+  },
+  {
+   "prior_strength": 2.0,
+   "home": "Benfica",
+   "away": "Porto",
+   "p_home": 0.42,
+   "p_away": 0.3,
+   "p_over25": 0.55,
+   "base_home": 0.9237649401528576,
+   "base_away": 0.7009957285334956,
+   "expected_home": 9.819569331532207,
+   "expected_away": 3.4730537108333692,
+   "probabilities": {
+    "corners_total|O9.5": 0.8311254857563395,
+    "corners_total|U8.5": 0.10560383279598885,
+    "corners_home|O4.5": 0.941397352398017,
+    "corners_away|U3.5": 0.5687838896454634,
+    "corners_1x2|1": 0.8904829110258141,
+    "corners_1x2|X": 0.033564054005942416,
+    "corners_handicap|-1.5|1": 0.8468474945143177,
+    "corners_handicap|+2.5|2": 0.033417857655739396
+   }
+  },
+  {
+   "prior_strength": 2.0,
+   "home": "Porto",
+   "away": "Tondela",
+   "p_home": 0.75,
+   "p_away": 0.08,
+   "p_over25": 0.6,
+   "base_home": 0.9237649401528576,
+   "base_away": 0.7009957285334956,
+   "expected_home": 7.620440600796139,
+   "expected_away": 3.6830716392417173,
+   "probabilities": {
+    "corners_total|O9.5": 0.6751166098474953,
+    "corners_total|U8.5": 0.2251282898724902,
+    "corners_home|O4.5": 0.8346236062718329,
+    "corners_away|U3.5": 0.5276316735196008,
+    "corners_1x2|1": 0.7879040913746562,
+    "corners_1x2|X": 0.06030489010936109,
+    "corners_handicap|-1.5|1": 0.7148758852449224,
+    "corners_handicap|+2.5|2": 0.06932271920672059
+   }
+  },
+  {
+   "prior_strength": 2.0,
+   "home": "Promovida",
+   "away": "Benfica",
+   "p_home": 0.2,
+   "p_away": 0.55,
+   "p_over25": 0.5,
+   "base_home": 0.9237649401528576,
+   "base_away": 0.7009957285334956,
+   "expected_home": 3.461802012067067,
+   "expected_away": 4.697725320157585,
+   "probabilities": {
+    "corners_total|O9.5": 0.30857570756027314,
+    "corners_total|U8.5": 0.5715297244468002,
+    "corners_home|O4.5": 0.28288041837535777,
+    "corners_away|U3.5": 0.34456922404643053,
+    "corners_1x2|1": 0.30850931062251186,
+    "corners_1x2|X": 0.1081303691994264,
+    "corners_handicap|-1.5|1": 0.21545349735675412,
+    "corners_handicap|+2.5|2": 0.3562357568207591
+   }
+  }
+ ]
+}

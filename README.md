@@ -14,6 +14,8 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → odds da Betclic dos jogos das próximas 24 h (ou de um dia, com --day): resultado (1X2) e, na página de cada
     jogo, handicap europeu, resultado ao intervalo, golos (mais/menos) e ambas marcam
   → odds 1X2 da Betano (para escolher a casa que paga mais)
+  → cantos da Betclic (um pedido por jogo) + modelo de cantos; preço de cantos da Pinnacle só para os 3 jogos de
+    maior valor aparente (ver «Cantos»)
   → preço justo: odds da Pinnacle sem margem (resultado e linha de golos, pela The Odds API)
   → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 2% (3 a 10 apostas por dia, as de maior valor)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
@@ -76,12 +78,54 @@ prazo). À noite aparecem à parte, com o resultado de 1 € em cada, e não ent
 O modelo dá a probabilidade de cada resultado exato (matriz de golos); cada mercado soma os resultados em que a
 seleção ganha. Ao intervalo usa-se a fração dos golos marcados na 1.ª parte (medida nos dados, à parte para a casa e
 para fora). Cada linha de cada mercado tira a sua própria margem; fica a seleção de maior valor do jogo, em todos os
-mercados (uma aposta por jogo). Os cantos ficam de fora: a Betclic só os mostra depois de a página abrir no browser.
+mercados (uma aposta por jogo). Os cantos têm regras próprias (ver «Cantos»).
 
 Verificação com os jogos desta época (`scripts/check_markets.py`): handicap e intervalo bem calibrados (1–2 pontos);
 nos golos o modelo é um pouco pior do que o mercado. A Betclic cobra margens muito maiores fora do 1X2 (≈10% no 1X2,
 14% nos golos e ambas marcam, 17% no handicap, 19% no intervalo, a 12/12/2026), por isso a maior parte das
 apostas com valor continua a vir do 1X2.
+
+### Cantos
+**O que entra.** Da Betclic: total de cantos (~5 linhas), cantos de cada equipa, "mais cantos" e handicap de cantos
+(meias-linhas). Não vêm no HTML da página do jogo: chegam por um pedido gRPC-web por jogo (separador "Estatísticas",
+sem sessão; `src/betai/grpcweb.py`, `src/betai/corner_markets.py`), no máximo um por jogo em cada execução e com
+2,5 s entre pedidos (~1–2 min a mais num dia cheio). Jogos a mais de ~4 dias ainda não têm cantos. Ficam de fora
+os cantos da Betano (margem ~25%; no total de cantos, pior preço do que a Betclic em 189 de 192 lados
+comparados), os da 1.ª parte (o football-data só tem os do jogo inteiro: não há como os prever nem liquidar) e os
+boosts de cantos (para depois).
+
+**Modelo de cantos** (`src/betai/corner_model.py`): os cantos esperados de cada equipa partem do preço justo do jogo
+(o favorito ganha mais cantos; mais golos esperados, mais cantos) e de um rácio de cantos ganhos/concedidos por
+equipa (meia-vida de 180 dias, puxado para a média com uma priori de 200 cantos); o total segue uma binomial negativa
+e a divisão casa/fora uma beta-binomial. Nas épocas de teste (2024/25–2026/27, 4 888 jogos) está bem calibrado e é
+melhor do que as frequências da liga em todos os mercados, mas erra vários pontos percentuais.
+
+**Limites honestos.** As margens dos cantos são enormes: ~18% na Betclic (16–25% nas casas medidas), contra ~10% no
+1X2. Com elas, o nosso modelo sozinho não encontra valor que os dados confirmem. Por isso:
+- **valor só contra a Pinnacle**: uma aposta de cantos só existe com o preço de cantos da Pinnacle sem margem para a
+  mesma linha (`odd × probabilidade da Pinnacle − 1 ≥ 3%`, `corners_min_edge`, e ≤ 15%, `derived_max_edge`). Sem esse
+  preço, os cantos são só informação: nunca são aposta de valor, de complemento nem da lista "alta probabilidade";
+- espera **poucas apostas de cantos** (muitos dias, nenhuma): numa linha 50/50 a 1,70, 3% de valor exige que a
+  Pinnacle dê ≥ 61%, ou seja, que a Betclic se engane em ~10 pontos;
+- o "mais cantos" (1X2 de cantos) não tem preço na Pinnacle: nunca é aposta.
+
+**Orçamento da The Odds API.** O preço de cantos da Pinnacle vem do pedido de um jogo (`alternate_totals_corners`;
+1 crédito por mercado e por jogo). Em cada execução, depois de ler todas as ligas, escolhem-se os
+`corners_reference_games` (3) jogos de maior **valor aparente** (odd da Betclic × probabilidade do nosso modelo − 1,
+nas linhas que a Pinnacle pode dar) com valor aparente ≥ `corners_screen_edge` (0%); nunca se pede com menos de
+`odds_api_low_credits` (60) créditos. Até 3 créditos por relatório: ~90 por mês com um relatório por dia, mais os ~200
+do resultado e dos golos, ~290 dos 500 do plano grátis. Cada mercado a mais em `corners_reference_markets` (cantos de
+cada equipa, `alternate_team_totals_corners`; handicap, `alternate_spreads_corners`) custa mais 1 crédito por jogo:
+com os três, ~270 por mês só nos cantos, o que já não cabe no plano grátis. As respostas ficam 2 h em
+`state/odds_cache.json`.
+
+**Liquidação.** Pelos cantos do football-data (colunas HC/AC, 2 a 3 vezes por semana): o placar da ESPN não tem
+cantos, por isso no balanço da noite as apostas de cantos ficam ⏳ até lá. No GitHub não há cantos (a Betclic recusa
+os servidores do GitHub).
+
+**Para a explicação.** Cada jogo analisado leva `context["corners"]`: cantos esperados (casa, fora, total), a linha
+principal de cada mercado com a odd justa (da Pinnacle se houver, senão do modelo), a odd da Betclic e a margem, a
+fonte (`pinnacle` ou `corners_model`) e uma frase pronta (`label`).
 
 ### Correr à mão
 O relatório das apostas corre à mão no computador (no GitHub só sai o balanço da noite):
@@ -130,7 +174,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   da [The Odds API](https://the-odds-api.com) (`ODDS_API_KEY`), que tem a **Betclic França** (`betclic_fr`) —
   odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês.
 - **Pinnacle** (preço justo): pela The Odds API, 2 créditos por liga com jogos em cada relatório (resultado e
-  golos): até 12 por relatório com 6 ligas, ~200 por mês com um relatório por dia. Cada resposta fica guardada 2 h
+  golos): até 12 por relatório com 6 ligas, ~200 por mês com um relatório por dia; mais até 3 dos cantos (ver
+  «Cantos»). Cada resposta fica guardada 2 h
   em `state/odds_cache.json` (repetir o relatório logo a seguir não gasta), e o relatório avisa quando restam menos
   de 60 créditos (`odds_api_low_credits`). As corridas automáticas do GitHub não gastam créditos (só o balanço da
   noite).

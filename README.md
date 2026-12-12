@@ -10,7 +10,9 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → modelo de golos (Poisson + Dixon-Coles, jogos recentes pesam mais) → probabilidades 1X2
   → padrões: tabela, forma (últimos 6), casa/fora, golos por jogo, +2,5 golos, ambas marcam, confrontos diretos
   → nível dos adversários dos últimos 6 jogos (forte/médio/fraco) e pontos acima/abaixo do esperado contra eles
-  → formações (placar da ESPN): formação habitual das duas equipas (informação; ver «Formações táticas»)
+  → táticas e jogos a meio da semana (placar e resumos da ESPN): perfil das duas equipas, no máximo um registo
+    contra o perfil do adversário e a carga dos habituais depois de um jogo europeu ou de taça (só contexto; ver
+    «Táticas» e «Jogos a meio da semana»)
   → odds da Betclic dos jogos das próximas 24 h (ou de um dia, com --day): resultado (1X2) e, na página de cada
     jogo, handicap europeu, resultado ao intervalo, golos (mais/menos) e ambas marcam
   → odds 1X2 da Betano (para escolher a casa que paga mais)
@@ -97,15 +99,51 @@ comparado com os pontos que o modelo esperaria (3 × P(vitória) + P(empate)). O
 LLM pesa a forma pelo nível dos adversários. As probabilidades já contam com isto (o modelo ajusta a força de cada
 equipa pela dos adversários); aqui serve para explicar e para a análise.
 
-### Formações táticas
+### Táticas
 Cada execução recolhe, no placar da ESPN, a formação inicial das duas equipas de cada jogo terminado (época atual e
-anterior; `state/formations.json`, até `formations_budget` jogos por execução). O relatório mostra a formação
-habitual de cada equipa (a mais usada nos últimos 5 jogos: às 9 h ainda não há onzes).
+anterior; `state/formations.json`, até `formations_budget` jogos por execução) e, sem pedidos a mais, a posse, os
+cantos, os passes e as bolas longas. O relatório mostra o perfil de cada equipa e, no máximo, uma frase:
 
-Testou-se se o rendimento de uma equipa contra um tipo de formação (defesa a 3 ou a 4 × 1 ou 2+ na frente; pontos
-por jogo face ao esperado, com pelo menos 6 jogos) prevê o jogo seguinte: em 1248 casos das 6 ligas a correlação foi
-0,02, sem valor. Por isso não entra nas probabilidades, na stake nem nos argumentos do LLM. Para repetir o teste com
-mais jogos: `.venv/bin/python scripts/backtest_formations.py`.
+```
+🧩 Tática: Liverpool 4-2-3-1 (domina a posse) · Leeds 3-4-2-1
+      Liverpool fez 1,5 pts/jogo contra defesas a 3/5 (esperado 2,2), 15 jogos — amostra pequena, não muda a probabilidade
+```
+
+O perfil é a formação habitual (a mais usada nos últimos 5 jogos: às 9 h ainda não há onzes), a linha defensiva
+(a 3/5 ou a 4), as pontas de lança, a posse média dos últimos 10 jogos (≥ 55% domina a posse, ≤ 45% bloco baixo) e o
+jogo direto ou a construção curta (bolas longas por passe). O registo compara os pontos de uma equipa contra um perfil
+"distintivo" (defesas a 3/5, 2 pontas de lança, posse dominante, bloco baixo, jogo direto, construção curta) com os
+que o preço de fecho esperava nesses jogos (últimos 730 dias, pelo menos 8 jogos e uma diferença de 0,5 pts/jogo), com
+uma etiqueta: "amostra pequena" (menos de 20 jogos), "indício fraco" ou "sem efeito comprovado".
+
+**Testado, não prevê**: com 15 374 jogos das 6 ligas (2019/20 a 2026/27) e 79 hipóteses (equipa × perfil e estilo ×
+estilo), escolhidas nas épocas antigas e verificadas nas recentes, nenhuma se repetiu fora da amostra. Nos 1 629 casos
+em que o relatório mostraria um registo (diferença aparente média de 0,65 pts/jogo), o jogo seguinte ficou a −0,01 ±
+0,06 pts do esperado. Frases como "esta equipa tem dificuldade contra defesas a 5" descrevem o passado, não o
+próximo jogo: por isso não entram nas probabilidades, no valor, na stake nem na decisão do LLM (que só as pode citar
+tal e qual). Os jogos guardados antes disto recebem as estatísticas aos poucos (`espn_backfill_budget`, 300 pedidos
+extra por execução, com 0,3 s entre pedidos: ~100 placares e os resumos dos últimos 120 dias; depois, nenhum).
+
+### Jogos a meio da semana
+Quando o último jogo de uma equipa foi na Europa ou numa taça há 4,5 dias ou menos, o relatório diz onde e quando foi
+e quantos dos 11 habituais na liga (os com mais minutos nos últimos 5 jogos da liga) jogaram 60 minutos ou mais e o
+jogo todo:
+
+```
+🔋 Sporting CP jogou na quarta em casa (Liga dos Campeões), há 4 dias: 10 dos 11 habituais jogaram 60 min ou mais (7 o jogo todo). Carga alta dos habituais: alguma rotação no onze é possível (o onze só sai 1 h antes).
+      O preço já tem em conta este calendário: é contexto, não muda a probabilidade.
+```
+
+As folhas de jogo (minutos de cada jogador) dos jogos da liga vêm dos resumos que a recolha das formações já pede;
+as dos jogos europeus e de taça, de 16 a 32 placares e 0 a ~20 resumos da ESPN por relatório. Ficam 70 dias em
+`state/fatigue_sheets.json`.
+
+**Testado, já está no preço**: em 1 408 jogos de liga a seguir a um jogo europeu ou de taça (2023/24 a 2026/27,
+treino e teste separados), a carga dos habituais não previu pontos, golos nem cantos para lá das odds da Pinnacle (nem
+as de abertura, que o bot vê na véspera, nem as de fecho). A rotação no jogo seguinte também não é previsível (erro
+médio de ~1,3 jogadores): o bot nunca diz quantos jogadores vão descansar nem que uma equipa "vai estar cansada".
+É só contexto, no máximo uma oração na explicação do LLM; só notícias de rotação ou ausências mudam a decisão. A Taça
+da Liga portuguesa não está na ESPN e fica de fora.
 
 ### Stake
 Kelly completa: `f = (p × odd − 1) / (odd − 1)`. Usa-se 1/4 (as probabilidades são estimativas e a Kelly completa
@@ -145,7 +183,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",
   "Napoli") por semelhança e, nos difíceis, pelo LLM (só entre as equipas da mesma liga); ficam guardados no estado.
 - Equipas recém-promovidas têm poucos dados: o modelo puxa-as para a média da liga.
-- Taças e competições europeias não estão incluídas (o football-data só tem campeonatos).
+- Taças e competições europeias não estão incluídas no modelo (o football-data só tem campeonatos); só entram como
+  contexto («Jogos a meio da semana»).
 
 ## Configuração (como o U23 Scout: GitHub Actions acordado pelo cron-job.org)
 

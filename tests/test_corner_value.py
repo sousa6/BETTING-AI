@@ -112,3 +112,5 @@ def test_corner_settings_are_read_from_the_config_file_with_safe_defaults(tmp_pa
     assert (custom.corners_enabled, custom.corners_reference_games, custom.corners_screen_edge) == (False, 1, -0.02)
     assert custom.corners_reference_markets == ("alternate_totals_corners", "alternate_spreads_corners")
     assert custom.stake.corners_min_edge == 0.05
+    (tmp_path / "config.yaml").write_text("corners_reference_markets: []\n", encoding="utf-8")
+    assert load_settings(tmp_path).corners_reference_markets == ()  # nenhum mercado: nunca pede a Pinnacle

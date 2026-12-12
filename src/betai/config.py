@@ -168,8 +168,8 @@ def load_settings(root: Path) -> Settings:
         odds_api_low_credits=int(raw.get("odds_api_low_credits", 60)),
         corners_enabled=bool(raw.get("corners_enabled", True)),
         corners_reference_games=int(raw.get("corners_reference_games", 3)),
-        corners_reference_markets=tuple(str(m) for m in raw.get("corners_reference_markets")
-                                        or ("alternate_totals_corners",)),
+        corners_reference_markets=tuple(str(m) for m in raw.get("corners_reference_markets",
+                                                                ("alternate_totals_corners",)) or ()),
         corners_screen_edge=float(raw.get("corners_screen_edge", 0.0)),
         telegram_token=env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),

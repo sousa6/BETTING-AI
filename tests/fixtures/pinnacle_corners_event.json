@@ -1,0 +1,46 @@
+{
+ "id": "5b1e0c2f9d8a4e7b8c3f6a2d1e0b9c8a",
+ "sport_key": "soccer_portugal_primeira_liga",
+ "sport_title": "Primeira Liga - Portugal",
+ "commence_time": "2026-12-14T20:15:00Z",
+ "home_team": "Benfica",
+ "away_team": "Braga",
+ "bookmakers": [
+  {
+   "key": "betclic_fr",
+   "title": "Betclic (FR)",
+   "markets": [
+    {"key": "alternate_totals_corners", "outcomes": [
+     {"name": "Over", "price": 1.5, "point": 9.5}, {"name": "Under", "price": 2.3, "point": 9.5}]}
+   ]
+  },
+  {
+   "key": "pinnacle",
+   "title": "Pinnacle",
+   "last_update": "2026-12-12T09:41:07Z",
+   "markets": [
+    {"key": "alternate_totals_corners", "last_update": "2026-12-12T09:41:07Z", "outcomes": [
+     {"name": "Over", "price": 1.42, "point": 8.5}, {"name": "Under", "price": 2.84, "point": 8.5},
+     {"name": "Over", "price": 1.71, "point": 9.5}, {"name": "Under", "price": 2.15, "point": 9.5},
+     {"name": "Over", "price": 1.9, "point": 10.0}, {"name": "Under", "price": 1.92, "point": 10.0},
+     {"name": "Over", "price": 2.1, "point": 10.5}, {"name": "Under", "price": 1.74, "point": 10.5},
+     {"name": "Over", "price": 2.68, "point": 11.5}, {"name": "Under", "price": 1.47, "point": 11.5},
+     {"name": "Over", "price": 3.5, "point": 12.5}
+    ]},
+    {"key": "alternate_team_totals_corners", "last_update": "2026-12-12T09:41:07Z", "outcomes": [
+     {"name": "Over", "description": "Benfica", "price": 1.8, "point": 5.5},
+     {"name": "Under", "description": "Benfica", "price": 2.0, "point": 5.5},
+     {"name": "Over", "description": "Braga", "price": 1.85, "point": 3.5},
+     {"name": "Under", "description": "Braga", "price": 1.95, "point": 3.5},
+     {"name": "Over", "description": "Braga", "price": 2.6, "point": 4.5},
+     {"name": "Under", "description": "Braga", "price": 1.5, "point": 4.5}
+    ]},
+    {"key": "alternate_spreads_corners", "last_update": "2026-12-12T09:41:07Z", "outcomes": [
+     {"name": "Benfica", "price": 1.66, "point": -1.5}, {"name": "Braga", "price": 2.25, "point": 1.5},
+     {"name": "Benfica", "price": 2.02, "point": -2.5}, {"name": "Braga", "price": 1.84, "point": 2.5},
+     {"name": "Benfica", "price": 1.85, "point": -2.0}, {"name": "Braga", "price": 1.99, "point": 2.0}
+    ]}
+   ]
+  }
+ ]
+}

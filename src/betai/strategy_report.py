@@ -14,7 +14,6 @@ from .formatting import eur, odds, pct, sign
 from .plans import PlanRecord
 from .strategy import Bet, Plan
 
-KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
 KINDS = {1: "Simples", 2: "Dupla", 3: "Tripla"}
 PLURALS = {"simples": "simples", "dupla": "duplas", "tripla": "triplas", "múltipla": "múltiplas"}
 HEAD = "🧠 <b>Estratégia do dia</b>"
@@ -41,9 +40,11 @@ class StrategySection:
 
     # ------------------------------------------------------------ manhã
 
-    def bet_lines(self, number: int, bet: Bet) -> str:
-        """Linhas de uma aposta: tipo e seleções, jogos, odd, casa e stake (e a da lista, se mudou)."""
-        icon = KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}."
+    def bet_lines(self, bet: Bet) -> str:
+        """Linhas de uma aposta: tipo e seleções, jogos, odd, casa e stake (e a da lista, se mudou).
+
+        Com um marcador e não com o número: a ordem do plano (por stake) não é a da lista.
+        """
         kind = KINDS.get(len(bet.legs), f"Múltipla de {len(bet.legs)}")
         picks = " + ".join(escape(g.label) for g in bet.legs)
         games = " · ".join(escape(g.match) for g in bet.legs)
@@ -52,7 +53,7 @@ class StrategySection:
         line = f"odd {odds(bet.odds)} na {escape(bet.bookmaker)} · aposta <b>{self.stake(bet.stake)}</b>"
         if bet.listed > 0 and abs(bet.stake - bet.listed) > 1e-9:
             line += f" <i>(na lista {pct(bet.listed)})</i>"
-        return f"{icon} <b>{kind}: {picks}</b>{tags}\n      {games}\n      {line}"
+        return f"▪️ <b>{kind}: {picks}</b>{tags}\n      {games}\n      {line}"
 
     def numbers(self, plan: Plan) -> str:
         """Probabilidade de lucro, lucro esperado, pior e melhor caso (conclusões a negrito)."""
@@ -122,7 +123,7 @@ class StrategySection:
         head = f"{HEAD}\n<b>{intro}: {count} · total {total}</b>"
         if previous:
             head += f"\n<i>Além das {previous} já enviadas para este dia (fora destas contas).</i>"
-        blocks = [head, "\n".join(self.bet_lines(i, b) for i, b in enumerate(plan.bets)), self.numbers(plan)]
+        blocks = [head, "\n".join(self.bet_lines(b) for b in plan.bets), self.numbers(plan)]
         if notes := self.notes(plan, min_picks):
             blocks.append("\n".join(notes))
         blocks.append(WHY_SINGLES if all(len(b.legs) == 1 for b in plan.bets) else

@@ -39,7 +39,7 @@ def test_morning_report_shows_the_list_without_stake_and_records_it_apart(tmp_pa
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[-1]))
     assert [(p["home"], p["high"], p["stake"]) for p in store.picks] == [("Porto", True, 0.0)]
-    section = text.split("📋 Alta probabilidade")[1]
+    section = text.split("📋 Alta probabilidade")[-1]  # a última: o bloco da lista (a 1.ª é o resumo)
     assert "Sem stake recomendada" in section and "💰 Stake" not in section and "💡 Porquê:" in section
     assert daily.history.performance(NOW.date()).settled == 0  # fora dos totais
 

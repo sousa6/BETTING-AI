@@ -25,7 +25,7 @@ from .value import ValueBet
 
 
 class StateStore:
-    """Ficheiro JSON com o estado: meta (último relatório), nomes das equipas e apostas."""
+    """Ficheiro JSON com o estado: meta (último relatório), nomes das equipas, apostas e planos do dia."""
 
     def __init__(self, path: Path) -> None:
         """Lê o estado (vazio se o ficheiro não existir)."""
@@ -34,11 +34,12 @@ class StateStore:
         self.meta: dict = data.get("meta", {})
         self.team_names: dict = data.get("team_names", {})
         self.picks: list[dict] = data.get("picks", [])
+        self.plans: list[dict] = data.get("plans", [])
 
     def save(self) -> None:
         """Grava o estado."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        data = {"meta": self.meta, "team_names": self.team_names, "picks": self.picks}
+        data = {"meta": self.meta, "team_names": self.team_names, "picks": self.picks, "plans": self.plans}
         self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

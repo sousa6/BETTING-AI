@@ -17,9 +17,9 @@ from .strategy import Bet, Plan
 KINDS = {1: "Simples", 2: "Dupla", 3: "Tripla"}
 PLURALS = {"simples": "simples", "dupla": "duplas", "tripla": "triplas", "múltipla": "múltiplas"}
 HEAD = "🧠 <b>Estratégia do dia</b>"
-WHY_SINGLES = ("<i>Em simples: numa múltipla as margens das casas multiplicam-se (medido em 6 épocas, a dupla mais "
-               "provável do dia vale cerca de −7% do apostado e a tripla −12%). Um dia pode correr mal: o lucro vem "
-               "de repetir apostas com valor.</i>")
+WHY_SINGLES = ("<i>Em simples: numa múltipla as margens das casas multiplicam-se (em 6 épocas, a dupla das duas "
+               "mais prováveis de cada dia valeu cerca de −7% do apostado e a tripla −12%). Um dia pode correr mal: o "
+               "lucro vem de repetir apostas com valor.</i>")
 
 
 class StrategySection:
@@ -61,7 +61,7 @@ class StrategySection:
         all_lost = abs(plan.worst + plan.staked) < 1e-9
         worst = ("perdem todas" if many else "perde") if all_lost else "o pior cenário"
         return "\n".join([
-            f"✅ <b>Probabilidade de terminar o dia com lucro: {pct(plan.p_profit, 0)}</b>",
+            f"📌 <b>Probabilidade de terminar o dia com lucro: {pct(plan.p_profit, 0)}</b>",
             f"📈 Lucro esperado: <b>{self.money(plan.expected_profit, signed=True)}</b> "
             f"({sign(plan.roi)}{pct(abs(plan.roi))} do apostado)",
             f"📉 Pior caso: <b>{self.money(plan.worst, signed=True)}</b> ({worst}: {pct(plan.p_worst, 0)})",
@@ -93,15 +93,20 @@ class StrategySection:
                        "estimada pelo nosso modelo, menos fiável.</i>")
         return out
 
-    def comparison(self, double: Bet | None) -> str:
-        """Linha de comparação com a múltipla mais provável de hoje (vazia sem ela)."""
+    def comparison(self, double: Bet | None, plan: Plan | None = None) -> str:
+        """Linha de comparação com a múltipla mais provável de hoje (vazia sem ela).
+
+        Com um plano, compara também com a probabilidade de o dia acabar com lucro em simples.
+        """
         if double is None:
             return ""
         picks = " + ".join(escape(g.label) for g in double.legs)
-        only = "só " if double.edge < 0 else ""
+        only = "só " if plan is None or double.probability < plan.p_profit else ""
+        versus = f"; em simples, o dia acaba com lucro {pct(plan.p_profit, 0)} das vezes" \
+            if plan is not None and plan.bets else ""
         return (f"⚖️ <i>Para comparar: a {double.kind} mais provável de hoje ({picks}, odd {odds(double.odds)} na "
-                f"{escape(double.bookmaker)}) ganha {only}{pct(double.probability, 0)} das vezes e tem valor esperado "
-                f"{sign(double.edge)}{pct(abs(double.edge))} por aposta.</i>")
+                f"{escape(double.bookmaker)}) ganha {only}{pct(double.probability, 0)} das vezes, com valor esperado "
+                f"{sign(double.edge)}{pct(abs(double.edge))} por aposta{versus}.</i>")
 
     def render(self, plan: Plan, double: Bet | None = None, previous: int = 0, min_picks: int | None = None) -> str:
         """A secção completa (um bloco do relatório da manhã).
@@ -129,7 +134,7 @@ class StrategySection:
         blocks.append(WHY_SINGLES if all(len(b.legs) == 1 for b in plan.bets) else
                       "<i>A múltipla só entra porque sobe a hipótese de lucro do dia. Um dia pode correr mal: o "
                       "lucro vem de repetir apostas com valor.</i>")
-        if comparison := self.comparison(double):
+        if comparison := self.comparison(double, plan):
             blocks.append(comparison)
         return "\n\n".join(blocks)
 

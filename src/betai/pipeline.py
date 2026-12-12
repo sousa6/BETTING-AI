@@ -1,9 +1,9 @@
 """Execução diária do Betting-AI.
 
 Manhã (a partir de report_hour): resultados → modelo e padrões → odds (todas as casas) e preço justo (Pinnacle) →
-valor → notícias e análise → stakes → relatório. Noite (a partir de evening_report_time): liquida as apostas do dia
-pelo placar e envia a performance. Cada um sai uma vez por dia; o cron externo pode acordar o bot com a
-frequência que quiser.
+valor → notícias e análise → stakes → estratégia do dia → relatório. Noite (a partir de evening_report_time): liquida
+as apostas do dia pelo placar e envia a performance. Cada um sai uma vez por dia; o cron externo pode acordar o bot
+com a frequência que quiser.
 """
 
 from __future__ import annotations
@@ -24,10 +24,12 @@ from .names import TeamMatcher
 from .news import NewsSearch
 from .notifier import Notifier
 from .patterns import PatternAnalyzer
+from .plans import PlanHistory
 from .report import DayReport, EveningReport, ReportBuilder
 from .results import FootballDataSource, MatchResult, season_code
 from .scores import EspnScores
 from .sharp import ImpliedGoals, PinnacleOdds, SharpLine
+from .strategy import Bet, DayPlanner, Plan, StrategyRules, leg_from_bet, safest_multiple
 from .strength import ScheduleAnalyzer
 from .tracker import PickHistory, StateStore, summarise
 from .value import ValueBet, ValueFinder
@@ -76,6 +78,7 @@ class DailyAnalysis:
         self.notifier = notifier
         self.store = store
         self.history = PickHistory(store.picks)
+        self.plans = PlanHistory(store.plans)
         self.builder = ReportBuilder(settings.timezone, settings.bankroll_eur, settings.stake.min_edge)
 
     def run(self, now: datetime, force: bool = False, persist: bool = True, mode: str | None = None,
@@ -125,12 +128,14 @@ class DailyAnalysis:
         if self.scores:
             espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
             log.info("%d apostas liquidadas pelo placar", self.history.settle_live(self.scores, espn, now))
+        self.plans.settle(self.store.picks)
         high = [p for p in picks if p.get("high")]
         picks = [p for p in picks if not p.get("high")]
         report = EveningReport(
             today, picks, summarise(picks), summarise([p for p in picks if not p.get("filler")]),
             summarise([p for p in picks if p.get("filler")]), recent=self.history.performance(today, 30),
-            overall=self.history.performance(today), high=high)
+            overall=self.history.performance(today), high=high, plans=self.plans.for_day(today),
+            plan_record=self.plans.performance(today, 30))
         if self.performance:
             report.review = self.performance.review(picks, {"day": asdict(report.day_totals),
                                                             "last_30_days": asdict(report.recent)})
@@ -195,6 +200,7 @@ class DailyAnalysis:
             warnings.append(f"The Odds API: restam {left} créditos este mês (cada relatório gasta 2 por liga com "
                             "jogos)")
         settled = self.history.settle(all_results)
+        self.plans.settle(self.store.picks)
         log.info("CLV juntado a %d apostas", self.history.add_closing(all_results))
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
                  settled)
@@ -205,17 +211,37 @@ class DailyAnalysis:
         bets = self.finder.finalize(reviewed, extra, len(same_day), sum(p["stake"] for p in same_day))
         avoided += extra_avoided
         high_list = self._high_list(high, bets, now)
+        plan, multiple = self._strategy(bets, high_list, sum(p["stake"] for p in same_day))
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
-                           already=sum(not p.get("high") for p in same_day))
+                           already=sum(not p.get("high") for p in same_day), strategy=plan, multiple=multiple,
+                           min_picks=self.finder.rules.min_picks)
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
             self.history.record(bets + high_list, report_day, now)
+            self.plans.record(plan, report_day, now)
             self.store.meta["last_report"] = report_day.isoformat()
         if persist:
             self.store.save()
         return sent
+
+    def _strategy(self, bets: list[ValueBet], high: list[ValueBet], already_stake: float) -> tuple[Plan, Bet | None]:
+        """Plano do dia (as apostas com stake da lista) e a múltipla mais provável, para comparar.
+
+        A exposição do dia desconta o que já foi apostado noutro relatório do mesmo dia; a aposta máxima de um boost
+        passa a fração da banca (sem banca, não há limite em fração).
+        """
+        stake, strategy = self.finder.rules, self.settings.strategy
+        rules = StrategyRules(
+            max_stake=stake.max_stake, max_daily_exposure=max(0.0, stake.max_daily_exposure - already_stake),
+            kelly_fraction=stake.kelly_fraction, min_stake=stake.filler_stake, min_combo_edge=strategy.min_combo_edge,
+            max_legs=strategy.max_legs, max_combo_odds=strategy.max_combo_odds,
+            max_reallocate=strategy.max_reallocate, ev_share=strategy.ev_share, fun_stake=strategy.fun_stake,
+            fun_min_probability=strategy.fun_min_probability)
+        legs = [leg_from_bet(b, self.settings.bankroll_eur) for b in bets + high]
+        plan = DayPlanner(rules).plan(legs, self.settings.bankroll_eur)
+        return plan, safest_multiple(legs) if strategy.compare_multiple else None
 
     def _high_list(self, high: list[ValueBet], bets: list[ValueBet], now: datetime) -> list[ValueBet]:
         """Lista "alta probabilidade": jogos sem aposta com valor, por valor esperado, analisados pelo LLM."""

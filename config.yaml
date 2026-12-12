@@ -55,6 +55,9 @@ stake:
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
   min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
   filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
+  # Os complementos têm valor esperado negativo (no backtest, perdem ~3% do apostado). true = com stake (como até
+  # aqui); false = aparecem na lista sem stake, como a "alta probabilidade", e ficam fora da estratégia e dos totais.
+  fillers_staked: true
   # Lista à parte "alta probabilidade" (sem stake): hipótese ≥ 60% e odd ≥ 1,45, com o valor esperado à vista
   # (muitas vezes negativo: ganham mais vezes, mas a margem da casa faz perder a longo prazo).
   high_probability: 0.60

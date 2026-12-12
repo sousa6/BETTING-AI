@@ -192,7 +192,12 @@ class PickHistory:
 
 
 def summarise(picks: list[dict]) -> Performance:
-    """Resumo de uma lista de apostas (ganhas, apostado, resultado e pendentes)."""
+    """Resumo de uma lista de apostas (ganhas, apostado, resultado e pendentes).
+
+    Só contam as apostas com stake: os complementos sem stake (fillers_staked = false) aparecem no balanço mas não
+    nos totais, como a lista "alta probabilidade".
+    """
+    picks = [p for p in picks if p.get("stake", 0) > 0]
     done = [p for p in picks if p["status"] in ("won", "lost")]
     clvs = [p["clv"] for p in picks if p.get("clv") is not None]
     return Performance(settled=len(done), won=sum(p["status"] == "won" for p in done),

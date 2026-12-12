@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from test_decisions import NOW, FakeNews, FakeResults, Recorder, ScriptedLLM, season
+from test_decisions import NOW, FakeNews, FakeResults, Recorder, ScriptedLLM, bet, filler, season
 from test_evening import FakeScores, score
 from test_sharp import Book, FakeReference, named
 
@@ -79,6 +79,25 @@ def test_a_day_with_only_fillers_plays_them_with_their_stakes_and_says_what_they
     assert f"Probabilidade de terminar o dia com lucro: {round(100 * plan['p_profit'])}%" in last
     assert "Os complementos têm valor esperado negativo" in last and "mínimo de 3 apostas" in last
     assert "não apostar" not in last
+
+
+def test_fillers_without_stake_are_listed_and_left_out_of_the_plan(tmp_path):
+    stake = StakeSettings(min_picks=3, filler_stake=0.005, fillers_staked=False)
+    daily, notifier, store = day_analysis(tmp_path, NO_VALUE, stake)
+    assert daily.run(NOW) is True
+    text = plain("\n".join(notifier.sent[0]))
+    assert [p["stake"] for p in store.picks] == [0.0, 0.0] and "💰 Stake" not in text
+    assert "Sem apostas com valor: 2 complementos sem stake." in text
+    assert "Hoje a melhor estratégia é não apostar" in text and store.plans[0]["bets"] == []
+    assert daily.history.performance(NOW.date()).pending == 0  # fora dos totais
+
+
+def test_finalize_keeps_the_minimum_but_without_stake_when_fillers_are_not_staked():
+    rules = StakeSettings(min_picks=3, filler_stake=0.005, fillers_staked=False)
+    final = ValueFinder(rules).finalize([bet(0.08, 0.02, home="Value")], [filler("F1", -0.01), filler("F2", -0.03)])
+    assert [(b.home, b.filler, b.stake) for b in final] == [("Value", False, 0.02), ("F1", True, 0.0),
+                                                           ("F2", True, 0.0)]
+    assert StakeSettings().fillers_staked is True  # por omissão, como hoje
 
 
 def test_the_evening_settles_the_plan_and_shows_its_result_and_prediction(tmp_path):

@@ -67,6 +67,7 @@ class StakeSettings:
     derived_max_edge: float = 0.15
     derived_max_favourite: float = 0.60
     derived_max_line_distance: float = 1.0
+    fillers_staked: bool = True
 
 
 @dataclass(frozen=True)

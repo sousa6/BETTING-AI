@@ -19,7 +19,9 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)
-  → relatório no Telegram (uma vez por dia) + registo das apostas para medir o resultado
+  → estratégia do dia: as apostas da lista vistas em conjunto (hipótese de acabar o dia com lucro, pior e melhor caso)
+  → relatório no Telegram (uma vez por dia, em várias mensagens) + registo das apostas e do plano para medir o
+    resultado
 ```
 
 ### De onde vem a probabilidade: a Pinnacle
@@ -72,6 +74,50 @@ com valor, a de maior valor esperado de cada jogo), com o "Porquê" e o valor es
 margem da casa faz com que quase todas tenham valor esperado negativo (ganham mais vezes, mas perdem dinheiro a longo
 prazo). À noite aparecem à parte, com o resultado de 1 € em cada, e não entram nos totais das apostas com valor.
 
+### O relatório no Telegram
+Sai em várias mensagens (1 s entre elas; só a primeira faz som):
+1. **Resumo**: uma linha por aposta (jogo, hora, seleção, odd, stake) e a lista "alta probabilidade".
+2. **Uma mensagem por aposta**: o essencial em destaque (jogo, aposta, odd, casa, stake, hipótese, odd justa e odd
+   mínima, forma) e o **Porquê** detalhado, por secções: 💶 preço, 📊 forma e adversários, padrões do mercado da
+   aposta (casa/fora, golos, margem de vitória, primeira parte ou cantos), 🤝 confrontos diretos, 🧩 tática, 🔋
+   calendário e cansaço, 📰 notícias e o veredicto. Cada secção tem **uma conclusão a negrito** e 1–3 factos com os
+   números que a sustentam. Uma secção só aparece se houver dados para ela; um padrão contra a aposta é dito, não
+   escondido; tática, forma e calendário são explicação (já estão no preço da Pinnacle), só as notícias podem mudar
+   o veredicto.
+3. **Alta probabilidade**: os blocos da lista, mais curtos (um facto por secção).
+4. **Fim**: a estratégia do dia (ver abaixo), os jogos retirados pelas notícias, o acumulado, os avisos e o aviso
+   legal.
+
+O LLM devolve as secções em JSON e o código valida-as (`src/betai/explanation.py`): tópicos sem dados no pedido caem,
+e um facto com um número que não está nos dados (percentagem, odd, média, data inventadas) cai também (a conclusão
+inventada faz cair a secção; o preço e o veredicto são então escritos pelo código). Os números que a explicação
+usa (percentagem que a odd paga, odd justa, odd mínima, contagem da forma) vão já calculados no pedido
+(`src/betai/payload.py`, que documenta os blocos do contexto). Todo o texto do LLM é escapado; o negrito é posto pelo
+código. Mensagens divididas sem cortar etiquetas e medidas como o Telegram (unidades UTF-16); um 429 espera o
+`retry_after` e uma mensagem com HTML recusado segue como texto simples. Se o LLM falhar, a aposta mantém o porquê
+numa frase, escrito pelo código.
+
+### Estratégia do dia
+No fim do relatório, "🧠 Estratégia do dia" junta **as mesmas apostas e stakes da lista** (de valor e complementos)
+e mostra, com a distribuição exata do lucro do dia (jogos independentes): a **probabilidade de terminar o dia com
+lucro**, o lucro esperado, o pior e o melhor caso. Nunca contradiz a lista. O plano só pode:
+- **reduzir a metade** a stake de apostas de valor, quando isso sobe a probabilidade de acabar o dia com lucro (uma
+  vitória passa a cobrir as perdas das outras) e mantém pelo menos 25% do valor esperado (`ev_share`); diz em quais
+  e quanto custa. No backtest (2019/20–2023/24, verificado em 2024/25–2025/26): +4 a +7 pontos de dias com lucro
+  por 7–11% do lucro esperado, e a probabilidade prevista bate certo com a realizada;
+- juntar uma **múltipla** de apostas de valor, só se subir essa probabilidade. Desligado por omissão
+  (`strategy.max_legs: 1`): numa múltipla as margens das casas multiplicam-se; a dupla das duas mais prováveis de
+  cada dia valeu cerca de −7% do apostado e a tripla −12% contra o fecho, em todas as épocas. A dupla mais provável
+  de hoje aparece sempre, com os números dela, para comparar.
+
+Os complementos entram no plano com a sua stake, e a secção diz com franqueza que têm valor esperado negativo (no
+backtest perdem ~3% do apostado): só cumprem o mínimo de 3 apostas. Com `stake.fillers_staked: false` aparecem sem
+stake (como a lista "alta probabilidade"), ficam fora do plano e dos totais. Num dia sem apostas com stake, a
+estratégia é **não apostar**, com a aposta opcional "menos má" (a mais provável de menor custo, 0,5%) para quem quer
+mesmo apostar. O plano fica em `state/state.json` e à noite é liquidado pelas apostas (uma múltipla só ganha se todas
+as pernas ganharem): o balanço mostra o resultado, a probabilidade prevista e o acumulado de 30 dias (dias com
+lucro contra os previstos).
+
 ### Mercados
 O modelo dá a probabilidade de cada resultado exato (matriz de golos); cada mercado soma os resultados em que a
 seleção ganha. Ao intervalo usa-se a fração dos golos marcados na 1.ª parte (medida nos dados, à parte para a casa e
@@ -116,8 +162,8 @@ reduzidas na mesma proporção). Com `bankroll_eur` no `config.yaml`, o relatór
 A partir das 23:30 de Lisboa (`evening_report_time`), a primeira execução liquida as apostas dos jogos jogados
 nesse dia (sugeridas no relatório desse dia ou num anterior, já que a manhã olha para as 24 h seguintes) com o placar
 público da ESPN (resultado minutos depois do fim, sem chave) e envia a performance: cada aposta (✅/❌/⏳, resultado,
-lucro em % e €), o total do dia (separando as de valor das de complemento 🔸), os últimos 30 dias, o total e um
-comentário curto do LLM. Jogos ainda sem resultado ficam ⏳ e são liquidados na execução seguinte.
+lucro em % e €), o total do dia (separando as de valor das de complemento 🔸), o resultado da estratégia do dia
+contra o previsto, os últimos 30 dias, o total e um comentário curto do LLM. Jogos ainda sem resultado ficam ⏳ e são liquidados na execução seguinte.
 
 ### Histórico
 Cada aposta sugerida fica em `state/state.json` e é liquidada pelo placar da ESPN ou, em último caso, quando o
@@ -136,7 +182,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   noite).
 - **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
   sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
-  pequena (`filler_stake`). Contam no histórico como as outras.
+  pequena (`filler_stake`). Contam no histórico como as outras. Com `fillers_staked: false` aparecem sem stake e
+  ficam fora dos totais e da estratégia do dia.
 - **Betano**: odds 1X2 lidas da página de cada liga (`betano_path` no `config.yaml`; as páginas de desporto estão
   abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
   contornar a recusa. Os outros mercados da Betano ainda não entram.

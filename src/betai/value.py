@@ -18,6 +18,8 @@ Cantos (ver corner_screen.py): a probabilidade de uma seleção de cantos é só
 (em reference.exact); exige corners_min_edge e é descartada acima de derived_max_edge, como os derivados. Sem esse
 preço, a seleção nunca é aposta (nem de valor, nem de complemento, nem da lista "alta probabilidade"): o modelo de
 cantos é informação, porque o seu erro é maior do que o valor que as margens da Betclic (~18%) deixam encontrar.
+
+Com fillers_staked = false, os complementos aparecem sem stake (como a lista "alta probabilidade").
 """
 
 from __future__ import annotations
@@ -79,6 +81,8 @@ class ValueBet:
         high: True se é da lista "alta probabilidade" (sem stake; não conta para os totais das apostas com valor).
         reference_probability: Probabilidade da referência (Pinnacle sem margem); None se o jogo não a tinha.
         alternatives: Odd da mesma seleção nas outras casas (casa → odd), para comparar.
+        required_edge: Valor mínimo que a aposta teve de cumprir (None = o min_edge das regras).
+        sections: Explicação por secções do LLM (explanation.Section), validada; vazia = sem análise detalhada.
     """
 
     league: str
@@ -106,6 +110,7 @@ class ValueBet:
     reference_probability: float | None = None
     alternatives: dict[str, float] = field(default_factory=dict)
     required_edge: float | None = None
+    sections: list = field(default_factory=list)
 
     @property
     def selection_label(self) -> str:
@@ -269,8 +274,8 @@ class ValueFinder:
         A stake de uma aposta com valor fica entre a de complemento (filler_stake, reduzida pela cautela) e max_stake.
 
         Se ficarem menos de min_picks apostas com valor, junta as melhores de complemento (não desaconselhadas,
-        de jogos ainda sem aposta), com a stake de complemento. A exposição total do dia nunca passa
-        max_daily_exposure (as stakes são reduzidas na mesma proporção).
+        de jogos ainda sem aposta), com a stake de complemento (sem stake com fillers_staked = false). A exposição
+        total do dia nunca passa max_daily_exposure (as stakes são reduzidas na mesma proporção).
 
         Args:
             already: Apostas já sugeridas para o mesmo dia (ex.: num relatório anterior): contam para o mínimo e
@@ -293,7 +298,7 @@ class ValueFinder:
                 break
             if extra.verdict == "avoid" or (extra.home, extra.away) in used:
                 continue
-            factor = r.caution_factor if extra.verdict == "caution" else 1.0
+            factor = (r.caution_factor if extra.verdict == "caution" else 1.0) if r.fillers_staked else 0.0
             kept.append(replace(extra, stake=r.filler_stake * factor, filler=True))
             used.add((extra.home, extra.away))
         total = sum(b.stake for b in kept)

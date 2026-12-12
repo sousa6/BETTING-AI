@@ -55,6 +55,9 @@ stake:
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
   min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
   filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
+  # Os complementos têm valor esperado negativo (no backtest, perdem ~3% do apostado). true = com stake (como até
+  # aqui); false = aparecem na lista sem stake, como a "alta probabilidade", e ficam fora da estratégia e dos totais.
+  fillers_staked: true
   # Lista à parte "alta probabilidade" (sem stake): hipótese ≥ 60% e odd ≥ 1,45, com o valor esperado à vista
   # (muitas vezes negativo: ganham mais vezes, mas a margem da casa faz perder a longo prazo).
   high_probability: 0.60
@@ -82,6 +85,20 @@ corners_enabled: true
 corners_reference_games: 3
 corners_reference_markets: [alternate_totals_corners]
 corners_screen_edge: 0.0
+
+# Estratégia do dia (secção "🧠 Estratégia do dia" no fim do relatório): as mesmas apostas e stakes da lista, com a
+# probabilidade de terminar o dia com lucro, o lucro esperado e os casos extremos. O plano só pode reduzir a metade a
+# stake de apostas de valor (das max_reallocate de maior stake) quando isso sobe a probabilidade de lucro, mantendo
+# pelo menos ev_share do valor esperado; e só junta uma múltipla (max_legs ≥ 2) se subir essa probabilidade.
+strategy:
+  max_legs: 1             # 1 = só simples (no backtest, a dupla "segura" vale ~−7% do apostado e a tripla −12%)
+  ev_share: 0.25
+  min_combo_edge: 0.04    # valor mínimo de uma múltipla (com max_legs ≥ 2)
+  max_combo_odds: 10.0
+  max_reallocate: 6
+  fun_stake: 0.005        # dia sem apostas: a aposta opcional "menos má" (0 = não sugerir)
+  fun_min_probability: 0.5
+  compare_multiple: true  # mostra a dupla mais provável do dia, com os números dela, para comparar
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham

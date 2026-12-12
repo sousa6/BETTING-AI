@@ -68,6 +68,21 @@ class StakeSettings:
     derived_max_favourite: float = 0.60
     derived_max_line_distance: float = 1.0
     corners_min_edge: float = 0.03
+    fillers_staked: bool = True
+
+
+@dataclass(frozen=True)
+class StrategySettings:
+    """Regras da estratégia do dia (ver strategy.py); as stakes e os limites vêm de StakeSettings."""
+
+    max_legs: int = 1
+    ev_share: float = 0.25
+    min_combo_edge: float = 0.04
+    max_combo_odds: float = 10.0
+    max_reallocate: int = 6
+    fun_stake: float = 0.005
+    fun_min_probability: float = 0.5
+    compare_multiple: bool = True
 
 
 @dataclass(frozen=True)
@@ -83,6 +98,7 @@ class Settings:
     leagues: tuple[League, ...]
     model: ModelSettings
     stake: StakeSettings
+    strategy: StrategySettings = StrategySettings()
     horizon_hours: int = 24
     report_hour: int = 9
     evening_report_time: str = "23:30"
@@ -152,6 +168,7 @@ def load_settings(root: Path) -> Settings:
         leagues=leagues,
         model=_section(ModelSettings, raw.get("model")),  # type: ignore[arg-type]
         stake=_section(StakeSettings, raw.get("stake")),  # type: ignore[arg-type]
+        strategy=_section(StrategySettings, raw.get("strategy")),  # type: ignore[arg-type]
         horizon_hours=int(raw.get("horizon_hours", 24)),
         report_hour=int(raw.get("report_hour", 9)),
         evening_report_time=str(raw.get("evening_report_time", "23:30")),

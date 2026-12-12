@@ -125,6 +125,8 @@ def corner_context(forecast: CornerForecast, books: list[MarketBook], fair: dict
         "expected_total": round(forecast.expected_total, 1), "source": source, "lines": lines,
         "label": f"Cantos esperados {_decimal(forecast.expected_home)} – {_decimal(forecast.expected_away)}{names}, "
                  f"total {_decimal(forecast.expected_total)}; {where}",
+        "confidence_label": "preço da Pinnacle" if source == PINNACLE
+        else "estimativa do nosso modelo de cantos, sem a Pinnacle: só informação",
     }
 
 

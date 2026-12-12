@@ -2,7 +2,8 @@
 
 Betclic: a página de cada competição traz, embutido (estado do Angular, "ng-state"), o mercado principal de cada jogo
 (Resultado 1X2); a página de cada jogo traz também handicap, intervalo, golos e ambas marcam (ver markets.py). Os
-cantos e outras estatísticas só carregam depois de a página abrir no browser, por isso ficam de fora.
+cantos (categoria "Estatísticas") chegam por um pedido gRPC-web por jogo, sem sessão (ver grpcweb.py e
+corner_markets.py): no máximo um por jogo em cada execução e com pelo menos 2,5 s entre pedidos.
 
 Betano: a página de cada liga traz, embutido (window["initial_state"]), o Resultado Final de cada jogo. As páginas de
 desporto estão abertas no robots.txt; se o site recusar a leitura (ex.: a partir dos servidores do GitHub), a casa
@@ -16,12 +17,16 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import requests
 
+from . import grpcweb
+from .corner_markets import BetclicCorners
 from .http import DEFAULT_TIMEOUT
 from .markets import BetclicMatchPage, MarketBook
 
@@ -76,6 +81,10 @@ class Bookmaker(ABC):
         """Outros mercados do jogo (handicap, intervalo, golos…); por omissão nenhum. Nunca lança exceção."""
         return []
 
+    def corner_markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Mercados de cantos do jogo (ver corner_markets.py); por omissão nenhum. Nunca lança exceção."""
+        return []
+
 
 class Betclic(Bookmaker):
     """Odds da Betclic Portugal, lidas do estado embutido na página da competição."""
@@ -84,10 +93,25 @@ class Betclic(Bookmaker):
     URL = "https://www.betclic.pt/futebol-s1/competicao-c{competition_id}"
     MATCH_URL = "https://www.betclic.pt/futebol-s1/{slug}-m{match_id}"
     _STATE = re.compile(r'<script id="ng-state" type="application/json">(.*?)</script>', re.S)
+    CORNER_DELAY = 2.5          # segundos, no mínimo, entre pedidos de cantos
+    CORNER_MAX_BYTES = 5_000_000
+    REFUSED = (401, 403, 429)   # recusas: não se volta a pedir cantos nesta execução
 
-    def __init__(self, session: requests.Session) -> None:
-        """Cria a fonte com a sessão HTTP partilhada."""
+    def __init__(self, session: requests.Session, sleep: Callable[[float], None] = time.sleep,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        """Cria a fonte com a sessão HTTP partilhada.
+
+        Args:
+            session: Sessão HTTP partilhada.
+            sleep: Espera entre pedidos de cantos (substituível nos testes).
+            clock: Relógio monótono, em segundos (idem).
+        """
         self.session = session
+        self.sleep = sleep
+        self.clock = clock
+        self._corners: dict[str, list[MarketBook]] = {}
+        self._last_corner_call: float | None = None
+        self._corners_refused = False
 
     def fetch(self, competition_id: int) -> list[OddsEvent]:
         """Descarrega a página da competição e lê os jogos."""
@@ -108,6 +132,53 @@ class Betclic(Bookmaker):
             return []
         match_id = re.search(r"-m(\d+)$", event.url)
         return BetclicMatchPage(event.home, event.away, match_id.group(1) if match_id else None).parse(response.text)
+
+    def corner_markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Cantos do jogo: total, de cada equipa, mais cantos e handicap (vazio se falhar; nunca lança exceção).
+
+        Um pedido gRPC-web por jogo e por execução (a resposta fica guardada nesta instância), com pelo menos
+        CORNER_DELAY segundos entre pedidos; depois de uma recusa (401/403/429) não pede mais nesta execução.
+        """
+        found = re.search(r"-m(\d+)$", event.url)
+        if not found or event.bookmaker != self.name:
+            return []
+        match_id = found.group(1)
+        if match_id not in self._corners:
+            self._corners[match_id] = [] if self._corners_refused else self._fetch_corners(match_id, event)
+        return self._corners[match_id]
+
+    def _fetch_corners(self, match_id: str, event: OddsEvent) -> list[MarketBook]:
+        """Pede a categoria "Estatísticas" do jogo e lê os cantos; fecha o stream na primeira trama de dados."""
+        if self._last_corner_call is not None:
+            wait = self.CORNER_DELAY - (self.clock() - self._last_corner_call)
+            if wait > 0:
+                self.sleep(wait)
+        self._last_corner_call = self.clock()
+        body = b""
+        try:
+            response = self.session.post(grpcweb.URL, data=grpcweb.encode_get_match_request(int(match_id)),
+                                         headers=grpcweb.HEADERS, timeout=DEFAULT_TIMEOUT, stream=True)
+            try:
+                if response.status_code != 200:
+                    self._corners_refused = response.status_code in self.REFUSED
+                    log.warning("Betclic: cantos de %s – %s recusados (%s)", event.home, event.away,
+                                response.status_code)
+                    return []
+                for chunk in response.iter_content(chunk_size=None):
+                    body += chunk
+                    if grpcweb.first_data_frame_complete(body) or len(body) > self.CORNER_MAX_BYTES:
+                        break
+            finally:
+                response.close()
+            payload = grpcweb.decode_response(body)
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("Betclic: cantos de %s – %s indisponíveis (%s)", event.home, event.away, type(exc).__name__)
+            return []
+        books = BetclicCorners().parse(payload)
+        if not books:
+            log.info("Betclic: %s – %s ainda sem cantos (grpc-status %s)", event.home, event.away,
+                     response.headers.get("grpc-status", "?"))
+        return books
 
     def parse(self, html: str) -> list[OddsEvent]:
         """Jogos (não em direto) com as três odds do 1X2.
@@ -263,6 +334,11 @@ class FallbackBookmaker(Bookmaker):
         """Mercados do jogo pela fonte de onde vieram as odds do jogo."""
         source = next((s for s in self.sources if s.name == event.bookmaker), None)
         return source.markets(event) if source else []
+
+    def corner_markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Cantos do jogo pela fonte de onde vieram as odds do jogo."""
+        source = next((s for s in self.sources if s.name == event.bookmaker), None)
+        return source.corner_markets(event) if source else []
 
 
 class Betano(Bookmaker):

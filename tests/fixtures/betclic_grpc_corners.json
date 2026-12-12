@@ -1,0 +1,566 @@
+{
+ "match": {
+  "matchId": 1301520676040704,
+  "name": "SL Benfica - SC Braga",
+  "matchDateUtc": "2026-12-14T20:15:00.0000000Z",
+  "openMarketCount": 190,
+  "categories": [
+   {
+    "id": "ca_ftb_top",
+    "name": "Top"
+   },
+   {
+    "id": "ca_ftb_rslt",
+    "name": "Resultado"
+   },
+   {
+    "id": "ca_ftb_pssb",
+    "name": "SuperSub"
+   },
+   {
+    "id": "ca_ftb_gsc",
+    "name": "Marcadores"
+   },
+   {
+    "id": "ca_ftb_goa",
+    "name": "Golos"
+   },
+   {
+    "id": "ca_ftb_cshcp",
+    "name": "Resultado correcto"
+   },
+   {
+    "id": "ca_ftb_prp",
+    "name": "Estatísticas"
+   }
+  ],
+  "contestants": [
+   {
+    "contestantId": 543841480470981,
+    "name": "SL Benfica"
+   },
+   {
+    "contestantId": 543844252606887,
+    "name": "SC Braga"
+   }
+  ],
+  "subCategories": [
+   {
+    "id": "subca_ftb_crnr",
+    "name": "Cantos",
+    "markets": [
+     {
+      "id": 1301631310249985,
+      "name": "Total de Cantos",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241796,
+            "name": "Acima de 7,5",
+            "odds": 1.24,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241797,
+            "name": "Abaixo de 7,5",
+            "odds": 2.7,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241801,
+            "name": "Acima de 8,5",
+            "odds": 1.42,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241800,
+            "name": "Abaixo de 8,5",
+            "odds": 2.15,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241803,
+            "name": "Acima de 9,5",
+            "odds": 1.7,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241802,
+            "name": "Abaixo de 9,5",
+            "odds": 1.69,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241798,
+            "name": "Acima de 10,5",
+            "odds": 2.08,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241799,
+            "name": "Abaixo de 10,5",
+            "odds": 1.43,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241804,
+            "name": "Acima de 11,5",
+            "odds": 2.73,
+            "status": 2
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301631310241805,
+            "name": "Abaixo de 11,5",
+            "odds": 1.26,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301757570326528,
+      "name": "Total de Cantos - SL Benfica",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301757571383296,
+            "name": "Acima de 5,5",
+            "odds": 1.63,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301757571383297,
+            "name": "Abaixo de 5,5",
+            "odds": 1.77,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301734730248194,
+      "name": "Total de Cantos - SC Braga",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730248216,
+            "name": "Acima de 3,5",
+            "odds": 1.69,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730248217,
+            "name": "Abaixo de 3,5",
+            "odds": 1.7,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301734730244101,
+      "name": "Primeira Parte - Total de Cantos",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244167,
+            "name": "Acima de 3,5",
+            "odds": 1.36,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244168,
+            "name": "Abaixo de 3,5",
+            "odds": 2.25,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730248218,
+            "name": "Acima de 4,5",
+            "odds": 1.76,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730248219,
+            "name": "Abaixo de 4,5",
+            "odds": 1.65,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244126,
+            "name": "Acima de 5,5",
+            "odds": 2.38,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244127,
+            "name": "Abaixo de 5,5",
+            "odds": 1.31,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301642600267777,
+      "name": "Mais Cantos",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301642600267828,
+            "name": "SL Benfica",
+            "odds": 1.33,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301642600267827,
+            "name": "Empate",
+            "odds": 8.0,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301642600267829,
+            "name": "SC Braga",
+            "odds": 3.13,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301734730252306,
+      "name": "Total de Cantos por Intervalos",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244199,
+            "name": "0 - 8",
+            "odds": 2.15,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244200,
+            "name": "9 - 11",
+            "odds": 2.52,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244201,
+            "name": "12+",
+            "odds": 2.73,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301734730244106,
+      "name": "Total de Cantos - Handicap",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301757571383298,
+            "name": "SL Benfica (-3,5)",
+            "odds": 2.23,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301757571383299,
+            "name": "SC Braga (+3.5)",
+            "odds": 1.37,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244136,
+            "name": "SL Benfica (-2,5)",
+            "odds": 1.82,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244137,
+            "name": "SC Braga (+2.5)",
+            "odds": 1.59,
+            "status": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244182,
+            "name": "SL Benfica (-1,5)",
+            "odds": 1.53,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244183,
+            "name": "SC Braga (+1.5)",
+            "odds": 1.91,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": 1301734730244113,
+      "name": "Total de Cantos - Par/Ímpar",
+      "layout": 1,
+      "selectionMatrix": [
+       {
+        "selections": [
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244152,
+            "name": "Par",
+            "odds": 1.7,
+            "status": 1
+           }
+          }
+         },
+         {
+          "selectionOneof": {
+           "oneofKind": "selection",
+           "selection": {
+            "id": 1301734730244151,
+            "name": "Impar",
+            "odds": 1.69,
+            "status": 1
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

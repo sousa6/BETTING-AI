@@ -74,6 +74,8 @@ class ValueBet:
         high: True se é da lista "alta probabilidade" (sem stake; não conta para os totais das apostas com valor).
         reference_probability: Probabilidade da referência (Pinnacle sem margem); None se o jogo não a tinha.
         alternatives: Odd da mesma seleção nas outras casas (casa → odd), para comparar.
+        required_edge: Valor mínimo que a aposta teve de cumprir (None = o min_edge das regras).
+        sections: Explicação por secções do LLM (explanation.Section), validada; vazia = sem análise detalhada.
     """
 
     league: str
@@ -101,6 +103,7 @@ class ValueBet:
     reference_probability: float | None = None
     alternatives: dict[str, float] = field(default_factory=dict)
     required_edge: float | None = None
+    sections: list = field(default_factory=list)
 
     @property
     def selection_label(self) -> str:

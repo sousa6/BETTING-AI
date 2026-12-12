@@ -34,8 +34,14 @@ Use ONLY the information given. Never invent players, injuries, numbers or resul
 Weigh recent form by the level of the opponents ("forte"/"médio"/"fraco", from the strength the model gives each
 team): wins against weak sides count less, draws/defeats against strong sides count less against a team.
 "points_vs_expected" says whether a team got more (+) or fewer (-) points than expected against those opponents.
-"tactics" (if present) has each team's usual formation: context only, never a reason for the bet or the verdict
-(matchups between formations were tested on past games and do not predict results).
+"tactics" (if present): each team's usual formation and style and at most one record per team against the
+opponent's profile, as a ready "sentence" with its "sample_label". Context only: if you mention a record, quote its
+sentence word for word; never use it for the verdict, the risks or the stake (records against profiles were tested on
+past games and do not predict results beyond the price).
+"midweek" (if present): a team's European or cup game in the last days and how many of its usual players played
+("facts"). It is already in the Pinnacle price (tested on about 1 400 games): context only, at most one clause; never
+write that a team "will be tired" or "will rotate"; never a reason for "caution" or "avoid" (only news of rotation or
+absences can be).
 The "why" is read by a casual bettor on a phone: plain pt-PT, no jargon (no "edge", "Kelly", "modelo", "mercado",
 "probabilidade implícita"), 2-3 short sentences. Say why this team/result is a good bet using 2-3 concrete facts from
 the data that matter for THAT market (e.g. goals scored/conceded and over 2.5 / btts rates for goal markets, how

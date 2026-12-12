@@ -83,3 +83,9 @@ state_path: state/state.json
 # atual e anterior, ~4500 jogos) reparte-se pelas primeiras execuções; depois são só os jogos novos.
 formations_path: state/formations.json
 formations_budget: 600
+# Recuperação dos jogos já guardados (posse, cantos, passes e as folhas de jogo para o contexto de cansaço): no
+# máximo estes pedidos extra à ESPN por execução, com 0,3 s entre pedidos (~100 placares e os resumos dos últimos
+# 120 dias, repartidos pelas primeiras execuções; depois, 0).
+espn_backfill_budget: 300
+# Folhas de jogo (minutos de cada jogador, últimos 70 dias) para o contexto dos jogos a meio da semana.
+fatigue_sheets_path: state/fatigue_sheets.json

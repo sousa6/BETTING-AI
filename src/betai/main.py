@@ -13,6 +13,8 @@ from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betano, Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .boosts import BetanoBoosts, BetclicBoosts
 from .config import load_settings
+from .espn import EspnClient
+from .fatigue_source import EspnSheetSource, SheetStore
 from .formations import EspnFormations, FormationStore
 from .http import make_session
 from .llm import LLMClient
@@ -75,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         bookmakers.append(Betano(session, betano))
     boosts = [BetclicBoosts(session)] + ([BetanoBoosts(session)] if betano else [])
     m = settings.model
+    espn, sheets = EspnClient(session), SheetStore(settings.fatigue_sheets_path)
     analysis = DailyAnalysis(
         settings=settings,
         results=FootballDataSource(session, m.seasons_back),
@@ -91,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         store=store,
         scores=EspnScores(session),
         performance=PerformanceAnalyst(llm),
-        formations=EspnFormations(session, FormationStore(settings.formations_path), settings.formations_budget),
+        formations=EspnFormations(session, FormationStore(settings.formations_path), settings.formations_budget,
+                                  sheets=sheets, backfill_budget=settings.espn_backfill_budget, client=espn),
+        midweek=EspnSheetSource(espn, sheets),
     )
     mode = "evening" if args.evening else "morning" if args.morning else None
     now = datetime.now(UTC)

@@ -8,8 +8,17 @@ Mercados (chave → seleções):
     "totals"   Golos no jogo: "O2.5" (mais de 2,5), "U2.5" (menos de 2,5)…
     "btts"     Ambas marcam: "Y" (sim), "N" (não).
 
-Uma regra por mercado diz, para um resultado (golos casa, golos fora), se a seleção ganha: a mesma regra dá a
-probabilidade (somando a matriz de resultados do modelo) e liquida a aposta (com o resultado real).
+Mercados de cantos (ver corner_markets.py; contam os cantos, não os golos):
+    "corners_total"    Cantos no jogo: "O9.5" (mais de 9,5), "U9.5" (menos de 9,5)… (só meias-linhas).
+    "corners_home"     Cantos da equipa da casa: "O4.5", "U4.5"…
+    "corners_away"     Cantos da equipa de fora: "O4.5", "U4.5"…
+    "corners_1x2"      Mais cantos: "1" (casa), "X" (iguais), "2" (fora).
+    "corners_handicap" Handicap asiático de cantos em meia-linha, com a linha do lado da casa: "-1.5|1" = casa com
+                       -1,5 (ganha se cantos casa − 1,5 > cantos fora), "-1.5|2" = fora com +1,5 (o contrário).
+
+Uma regra por mercado diz, para um resultado (golos casa, golos fora; ou cantos casa, cantos fora nos mercados de
+cantos), se a seleção ganha: a mesma regra dá a probabilidade (somando a matriz de resultados do modelo) e liquida a
+aposta (com o resultado real).
 """
 
 from __future__ import annotations
@@ -19,7 +28,15 @@ import re
 from dataclasses import dataclass
 
 MARKET_NAMES = {"1x2": "Resultado", "handicap": "Handicap", "ht": "Intervalo", "totals": "Golos",
-                "btts": "Ambas marcam"}
+                "btts": "Ambas marcam", "corners_total": "Cantos", "corners_home": "Cantos da equipa da casa",
+                "corners_away": "Cantos da equipa de fora", "corners_1x2": "Mais cantos",
+                "corners_handicap": "Handicap de cantos"}
+CORNER_MARKETS = ("corners_total", "corners_home", "corners_away", "corners_1x2", "corners_handicap")
+
+
+def is_corner(market: str | None) -> bool:
+    """Se o mercado é de cantos (liquida-se com os cantos, não com os golos)."""
+    return market in CORNER_MARKETS
 
 
 @dataclass(frozen=True)
@@ -27,7 +44,7 @@ class Selection:
     """Uma seleção com odd.
 
     Attributes:
-        market: Mercado ("1x2", "handicap", "ht", "totals", "btts").
+        market: Mercado ("1x2", "handicap", "ht", "totals", "btts" ou um dos de cantos, CORNER_MARKETS).
         key: Seleção dentro do mercado (ver o topo do módulo).
         label: Texto para o relatório (pt-PT, nomes da casa de apostas).
         odds: Odd.
@@ -47,13 +64,14 @@ class MarketBook:
     selections: tuple[Selection, ...]
 
 
-def _three_way(diff: int) -> str:
-    """"1", "X" ou "2" pela diferença de golos (casa − fora)."""
+def _three_way(diff: float) -> str:
+    """"1", "X" ou "2" pela diferença (casa − fora) de golos ou de cantos."""
     return "1" if diff > 0 else "X" if diff == 0 else "2"
 
 
 def wins(market: str, key: str, home: int, away: int) -> bool:
-    """Se a seleção ganha com este resultado (para o mercado "ht", o resultado ao intervalo).
+    """Se a seleção ganha com este resultado (para o mercado "ht", o resultado ao intervalo; para os de cantos, os
+    cantos da casa e de fora).
 
     Raises:
         ValueError: mercado ou seleção desconhecidos.
@@ -68,6 +86,15 @@ def wins(market: str, key: str, home: int, away: int) -> bool:
         return home + away > line if key[0] == "O" else home + away < line
     if market == "btts":
         return (home > 0 and away > 0) == (key == "Y")
+    if market in ("corners_total", "corners_home", "corners_away"):
+        count = {"corners_home": home, "corners_away": away}.get(market, home + away)
+        line = float(key[1:])
+        return count > line if key[0] == "O" else count < line
+    if market == "corners_1x2":
+        return _three_way(home - away) == key
+    if market == "corners_handicap":
+        line, _, side = key.partition("|")
+        return _three_way(home + float(line) - away) == side
     raise ValueError(f"Mercado desconhecido: {market}")
 
 
@@ -76,8 +103,20 @@ def probability(market: str, key: str, matrix: dict[tuple[int, int], float]) -> 
     return sum(p for (i, j), p in matrix.items() if wins(market, key, i, j))
 
 
-def settle(market: str, key: str, full_time: tuple[int, int], half_time: tuple[int, int] | None) -> bool | None:
-    """Se a aposta ganhou (None quando falta o resultado ao intervalo para um mercado de intervalo)."""
+def settle(market: str, key: str, full_time: tuple[int, int], half_time: tuple[int, int] | None,
+           corners: tuple[int, int] | None = None) -> bool | None:
+    """Se a aposta ganhou (None quando falta o resultado ao intervalo num mercado de intervalo, ou os cantos num
+    mercado de cantos).
+
+    Args:
+        market: Mercado da aposta.
+        key: Seleção.
+        full_time: Golos (casa, fora) no fim do jogo.
+        half_time: Golos ao intervalo (None se não houver).
+        corners: Cantos (casa, fora) no fim do jogo (None se não houver: o placar da ESPN não os tem).
+    """
+    if is_corner(market):
+        return None if corners is None else wins(market, key, *corners)
     if market == "ht":
         return None if half_time is None else wins(market, key, *half_time)
     return wins(market, key, *full_time)

@@ -104,7 +104,8 @@ class OddsApiSource:
         if not isinstance(entry, dict) or "events" not in entry:
             return None  # entrada estragada: pede de novo
         age = self._age(entry, now)
-        return entry["events"] if age is not None and age <= self.max_age else None
+        # uma entrada "do futuro" (relógio trocado) não é recente: pede de novo
+        return entry["events"] if age is not None and timedelta(0) <= age <= self.max_age else None
 
     def _store(self, key: str, payload: object, now: datetime) -> None:
         """Guarda a resposta (sem guardar nada se o ficheiro não puder ser escrito) e apaga as entradas velhas."""

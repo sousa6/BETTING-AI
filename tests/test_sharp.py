@@ -97,6 +97,14 @@ def test_pinnacle_answers_are_cached_for_two_hours_and_credits_are_tracked(tmp_p
     assert len(session.calls) == 3
 
 
+def test_a_cache_entry_from_the_future_is_not_fresh(tmp_path):
+    session = FakeSession(FakeResponse(200, [odds_api_event()], remaining="438"))
+    source = PinnacleOdds(session, "k", tmp_path / "odds_cache.json")
+    source.fetch("soccer_epl", NOW + timedelta(days=1))  # gravada com a hora errada (ex.: o dia do relatório)
+    source.fetch("soccer_epl", NOW)  # 20 h antes da hora gravada: não conta como recente
+    assert len(session.calls) == 2
+
+
 def test_a_broken_cache_file_is_ignored(tmp_path):
     cache = tmp_path / "odds_cache.json"
     cache.write_text("{não é json", encoding="utf-8")

@@ -454,7 +454,8 @@ class DailyAnalysis:
         if not self.reference or not league.odds_api_sport:
             return []
         start, end = window
-        lines = [line for line in self.reference.fetch(league.odds_api_sport, start)
+        # a idade da cache conta-se pelo relógio (não pelo início da janela: com --day seria o dia do relatório)
+        lines = [line for line in self.reference.fetch(league.odds_api_sport)
                  if start - timedelta(hours=6) <= line.kickoff <= end + timedelta(hours=6)]
         if not lines:
             warnings.append(f"{league.name}: sem odds da Pinnacle (valor estimado pelo modelo)")

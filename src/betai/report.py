@@ -13,6 +13,9 @@ from datetime import date
 from html import escape, unescape
 from zoneinfo import ZoneInfo
 
+from .formatting import eur as _eur
+from .formatting import odds as _odds
+from .formatting import pct as _pct
 from .tracker import Performance
 from .value import ValueBet
 
@@ -81,21 +84,6 @@ class EveningReport:
     overall: Performance | None = None
     review: str = ""
     high: list[dict] = field(default_factory=list)
-
-
-def _pct(value: float, digits: int = 1) -> str:
-    """Percentagem em formato português ("2,5%")."""
-    return f"{100 * value:.{digits}f}%".replace(".", ",")
-
-
-def _eur(value: float) -> str:
-    """Euros em formato português ("2,50 €")."""
-    return f"{value:.2f} €".replace(".", ",")
-
-
-def _odds(value: float) -> str:
-    """Odd com vírgula ("2,50")."""
-    return f"{value:.2f}".replace(".", ",")
 
 
 def form_dots(form: str) -> str:

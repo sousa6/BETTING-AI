@@ -181,7 +181,7 @@ class ReportBuilder:
         parts = []
         home, away = bet.context.get("home_team"), bet.context.get("away_team")
         if is_corner(bet.market):
-            parts += [text] if (text := ReportBuilder.corners(bet)) else []
+            parts += [text] if (text := ReportBuilder.corner_reason(bet)) else []
         elif bet.market != "1x2" and bet.prediction:
             xg_home, xg_away = bet.prediction.expected_home, bet.prediction.expected_away
             goals = f"{xg_home:.1f} – {xg_away:.1f}".replace(".", ",")
@@ -205,7 +205,7 @@ class ReportBuilder:
         return " ".join(parts)
 
     @staticmethod
-    def corners(bet: ValueBet) -> str:
+    def corner_reason(bet: ValueBet) -> str:
         """Cantos esperados pelo nosso modelo ("Esperamos 5,8 – 4,1 cantos (A – B)."); vazio sem a previsão."""
         info = bet.context.get("corners") or {}
         if "expected_home" not in info:

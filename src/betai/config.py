@@ -67,11 +67,18 @@ class StakeSettings:
     derived_max_edge: float = 0.15
     derived_max_favourite: float = 0.60
     derived_max_line_distance: float = 1.0
+    corners_min_edge: float = 0.03
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Toda a configuração de uma execução."""
+    """Toda a configuração de uma execução.
+
+    Cantos (ver corner_screen.py): corners_enabled liga a leitura dos cantos da Betclic e o modelo de cantos;
+    corners_reference_games é o máximo de jogos por execução em que se pede o preço de cantos da Pinnacle (os de
+    maior valor aparente, se for ≥ corners_screen_edge), com os mercados corners_reference_markets da The Odds API
+    (1 crédito cada por jogo). O valor mínimo das apostas de cantos é stake.corners_min_edge.
+    """
 
     leagues: tuple[League, ...]
     model: ModelSettings
@@ -90,6 +97,10 @@ class Settings:
     formations_budget: int = 600
     odds_cache_path: Path = Path("state/odds_cache.json")
     odds_api_low_credits: int = 60
+    corners_enabled: bool = True
+    corners_reference_games: int = 3
+    corners_reference_markets: tuple[str, ...] = ("alternate_totals_corners",)
+    corners_screen_edge: float = 0.0
     telegram_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
@@ -155,6 +166,11 @@ def load_settings(root: Path) -> Settings:
         formations_budget=int(raw.get("formations_budget", 600)),
         odds_cache_path=root / str(raw.get("odds_cache_path", "state/odds_cache.json")),
         odds_api_low_credits=int(raw.get("odds_api_low_credits", 60)),
+        corners_enabled=bool(raw.get("corners_enabled", True)),
+        corners_reference_games=int(raw.get("corners_reference_games", 3)),
+        corners_reference_markets=tuple(str(m) for m in raw.get("corners_reference_markets")
+                                        or ("alternate_totals_corners",)),
+        corners_screen_edge=float(raw.get("corners_screen_edge", 0.0)),
         telegram_token=env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),

@@ -13,6 +13,11 @@ Stake = fração de Kelly (por omissão 1/4) da Kelly completa, com limites por 
 Mínimo diário: quando há menos de min_picks apostas com valor, o relatório é completado com as melhores das
 restantes (as de maior valor esperado, mesmo abaixo do mínimo ou negativo). São marcadas como complemento e levam
 uma stake fixa pequena (filler_stake): a Kelly daria zero, porque sem valor esperado positivo não há stake ótima.
+
+Cantos (ver corner_screen.py): a probabilidade de uma seleção de cantos é só o preço de cantos da Pinnacle sem margem
+(em reference.exact); exige corners_min_edge e é descartada acima de derived_max_edge, como os derivados. Sem esse
+preço, a seleção nunca é aposta (nem de valor, nem de complemento, nem da lista "alta probabilidade"): o modelo de
+cantos é informação, porque o seu erro é maior do que o valor que as margens da Betclic (~18%) deixam encontrar.
 """
 
 from __future__ import annotations
@@ -22,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from .bookmakers import SELECTIONS, OddsEvent
 from .config import StakeSettings
 from .fair import devig_power
-from .markets import MarketBook, Selection
+from .markets import MarketBook, Selection, is_corner
 from .model import Probabilities
 
 
@@ -161,6 +166,8 @@ class ValueFinder:
                 if self.derived(sel, reference) and (self._unreliable(sel, reference)
                                                      or probability * sel.odds - 1 > r.derived_max_edge):
                     continue
+                if is_corner(sel.market) and probability * sel.odds - 1 > r.derived_max_edge:
+                    continue
                 bet = ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, fair[sel.key],
                                probability, probability * sel.odds - 1, prediction=prediction, market=sel.market,
                                label=sel.label, high=True, reference_probability=reference_p)
@@ -175,6 +182,8 @@ class ValueFinder:
         A final é None quando não há referência e o modelo não a sabe calcular ou discorda demasiado da casa.
         """
         r = self.rules
+        if is_corner(sel.market):
+            return self._corner_probability(prediction, sel, reference)
         model_p = prediction.probability(sel.market, sel.key)
         reference_p = reference.probability(sel.market, sel.key) if reference else None
         if reference_p is not None:
@@ -182,6 +191,15 @@ class ValueFinder:
         if model_p is None or abs(model_p - market_p) > r.max_disagreement:
             return None, model_p or 0.0, None
         return r.model_weight * model_p + (1 - r.model_weight) * market_p, model_p, None
+
+    @staticmethod
+    def _corner_probability(prediction: Probabilities, sel: Selection,
+                            reference: Probabilities | None) -> tuple[float | None, float, float | None]:
+        """Cantos: a final é o preço de cantos da Pinnacle sem margem (reference.exact) ou None sem ele; a do modelo
+        (de cantos, se o jogo a tiver) fica só como informação."""
+        reference_p = (reference.exact or {}).get((sel.market, sel.key)) if reference else None
+        model_p = prediction.probability(sel.market, sel.key)
+        return reference_p, model_p if model_p is not None else reference_p or 0.0, reference_p
 
     @staticmethod
     def derived(sel: Selection, reference: Probabilities | None) -> bool:
@@ -220,7 +238,8 @@ class ValueFinder:
 
         As seleções derivadas (ver derived) exigem mais valor (derived_min_edge, que cobre o erro do ajuste) e são
         descartadas acima de derived_max_edge: um valor assim nos mercados derivados é quase sempre erro do ajuste
-        (o erro raro mais alto medido dá 14–19%), não da casa.
+        (o erro raro mais alto medido dá 14–19%), não da casa. As de cantos (só com o preço da Pinnacle) exigem
+        corners_min_edge e também são descartadas acima de derived_max_edge (linha mal emparelhada ou preço velho).
         """
         r = self.rules
         if not r.min_odds <= sel.odds <= r.max_odds:
@@ -232,7 +251,10 @@ class ValueFinder:
         derived = self.derived(sel, reference)
         if derived and (self._unreliable(sel, reference) or edge > r.derived_max_edge):  # type: ignore[arg-type]
             return None
-        required = r.derived_min_edge if derived else r.min_edge
+        corner = is_corner(sel.market)
+        if corner and edge > r.derived_max_edge:
+            return None
+        required = r.corners_min_edge if corner else r.derived_min_edge if derived else r.min_edge
         if not relaxed and (probability < r.min_probability or edge < required):
             return None
         return ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, market_p, probability, edge,

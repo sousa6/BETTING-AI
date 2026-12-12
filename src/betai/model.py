@@ -17,9 +17,13 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 
 from . import markets
 from .results import MatchResult
+
+if TYPE_CHECKING:
+    from .corner_model import CornerForecast
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,9 @@ class Probabilities:
         exact: Probabilidades conhecidas diretamente, que prevalecem sobre a matriz ({(mercado, seleção): p}; ex.:
             as linhas de golos da Pinnacle, ver sharp.py).
         goal_lines: Linhas de golos da referência usadas no ajuste (ex.: (2.5,) ou (3.25,)); vazio sem referência.
+        corners: Previsão do modelo de cantos (corner_model.py) para os mercados de cantos; None sem ela. Os preços
+            de cantos da Pinnacle vão em `exact` (prevalecem); a matriz de golos nunca responde por um mercado de
+            cantos.
     """
 
     home: float
@@ -52,6 +59,7 @@ class Probabilities:
     half_time: dict[tuple[int, int], float] | None = None
     exact: dict[tuple[str, str], float] | None = None
     goal_lines: tuple[float, ...] = ()
+    corners: CornerForecast | None = None
 
     def outcome(self, selection: str) -> float:
         """Probabilidade de "1", "X" ou "2"."""
@@ -61,6 +69,8 @@ class Probabilities:
         """Probabilidade de uma seleção de qualquer mercado (None se faltar a matriz necessária)."""
         if self.exact and (market, key) in self.exact:
             return self.exact[(market, key)]
+        if markets.is_corner(market):
+            return None if self.corners is None else self.corners.probability(market, key)
         if market == "1x2":
             return self.outcome(key)
         matrix = self.half_time if market == "ht" else self.full_time

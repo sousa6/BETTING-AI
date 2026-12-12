@@ -45,8 +45,8 @@ You receive ONE candidate bet as JSON:
 - "head_to_head": last meetings, most recent first.
 - "tactics" (if present): usual formations and each team's record against the opponent's type of formation or
   style, with "games" and "sample_label".
-- "midweek" (if present): European or cup games of each team in the last days (date, competition, result, days of
-  rest, players who played the whole game, expected rotation) with "confidence_label".
+- "midweek" (if present): each team's European or cup game in the last days ("facts": day, place, competition, days
+  ago, how many of its usual players played 60+ minutes or the whole game) with "confidence_label".
 - "corners" (if present): corner averages and the estimate for the line, with "source" ("pinnacle" or
   "corners_model") and "confidence_label".
 - "news": recent headlines ("[date · source] title — summary") or "(no recent news found)".
@@ -86,10 +86,12 @@ Sections, in this order. Write a section ONLY when its data is present; otherwis
    model_expected_goals for goal markets; how often and by how much a team wins for a handicap; home or away record
    for a result; first halves for half-time; corner averages for corners.
 4. "h2h": the meetings, with how many there are (few meetings say little).
-5. "tactics": formations and records against the opponent's profile; always quote the sample_label. Describe only:
-   never say that it favours a side or helps predict the result (it was tested and does not); say it is context.
-6. "fatigue": midweek games, days of rest, players who played the whole game, expected rotation; always quote the
-   confidence_label; context only unless the news confirms rotation or absences.
+5. "tactics": formations and style, and at most one record per team against the opponent's profile: if you
+   mention a record, quote its "sentence" word for word (it carries the sample_label). Describe only: never say that
+   it favours a side or helps predict the result (it was tested and does not); say it is context.
+6. "fatigue": the midweek games from "midweek" (day, place, competition, days ago, usual players who played); always
+   quote the confidence_label. Never write that a team "will be tired" or "will rotate", nor how many players will be
+   rested; context only unless the news reports rotation or absences.
 7. "news": injuries, suspensions, line-ups, rotation. If there are news but none of this, say so in the conclusion.
    Leave it out only when the news is "(no recent news found)".
 8. "verdict" (always): the decision in plain words ("Mantém-se: …", "Com dúvidas: …", "Desaconselhada: …") and its

@@ -20,7 +20,9 @@ from .config import League, Settings
 from .corner_model import FittedCorners
 from .corner_reference import PinnacleCorners
 from .corner_screen import CornerDesk, CornerGame
-from .formations import EspnFormations, FormationAnalyzer
+from .espn_context import EspnLeagueContext
+from .fatigue_source import EspnSheetSource, SheetStore
+from .formations import EspnFormations
 from .markets import MarketBook
 from .model import FittedModel, PoissonModel, Probabilities
 from .names import TeamMatcher
@@ -61,13 +63,16 @@ class DailyAnalysis:
                  analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
                  performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None,
                  reference: PinnacleOdds | None = None, boosts: list[BoostSource] | None = None,
-                 corner_reference: PinnacleCorners | None = None) -> None:
+                 corner_reference: PinnacleCorners | None = None,
+                 midweek: EspnSheetSource | None = None) -> None:
         """Liga as peças (ver main.py).
 
         `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo); `boosts` são as fontes de odds
         aumentadas das casas (ver boosts.py); `corner_reference` dá o preço de cantos da Pinnacle para os jogos
-        escolhidos (ver corner_screen.py; sem ela, os cantos ficam só como informação).
+        escolhidos (ver corner_screen.py; sem ela, os cantos ficam só como informação); `midweek` lê os jogos fora
+        da liga dos últimos dias (contexto de cansaço, ver fatigue.py).
         """
+        self.midweek = midweek
         self.reference = reference
         self.corner_reference = corner_reference
         self.corners = CornerDesk(settings, corner_reference) if settings.corners_enabled else None
@@ -155,24 +160,40 @@ class DailyAnalysis:
         return sent
 
     def _collect_formations(self, today: date, persist: bool) -> None:
-        """Recolhe as formações em falta (todas as execuções, até ao limite de pedidos de cada uma)."""
+        """Recolhe as formações em falta e completa os jogos guardados (até ao limite de pedidos de cada execução)."""
         if not self.formations:
             return
         leagues = [lg.espn_league for lg in self.settings.leagues if lg.espn_league]
         log.info("Formações: %d jogos novos", self.formations.collect(leagues, today))
+        if self.formations.backfill_budget > 0:
+            log.info("Formações: %d jogos completados (estatísticas e folhas)",
+                     self.formations.backfill(leagues, today))
         if persist:
             self.formations.store.save()
+            self._save_sheets(today)
 
-    def _tactics(self, league: League, fitted: FittedModel) -> FormationAnalyzer | None:
-        """Analisador de formações da liga, com os nomes da ESPN traduzidos para os dos resultados."""
-        if not self.formations or not league.espn_league:
+    def _sheets(self) -> SheetStore | None:
+        """Folhas de jogo guardadas (as da recolha dos jogos fora da liga ou as da recolha das formações)."""
+        if self.midweek:
+            return self.midweek.store
+        return self.formations.sheets if self.formations else None
+
+    def _save_sheets(self, today: date) -> None:
+        """Grava as folhas de jogo (sem as que já não servem)."""
+        if (sheets := self._sheets()) is not None:
+            sheets.save(today)
+
+    def _espn(self, league: League, fitted: FittedModel, results: list[MatchResult]) -> EspnLeagueContext | None:
+        """Contexto da ESPN da liga (táticas e jogos a meio da semana); None sem dados ou se algo falhar."""
+        if not league.espn_league or not (self.formations or self.midweek):
             return None
-        games = self.formations.store.games(league.espn_league)
-        if not games:
+        try:
+            return EspnLeagueContext.build(league.espn_league, league.code, fitted.teams, results, self.matcher,
+                                           self.formations.store if self.formations else None, self._sheets(),
+                                           self.midweek)
+        except Exception:  # contexto apenas: um erro nos dados da ESPN nunca impede o relatório
+            log.warning("%s: contexto da ESPN indisponível", league.name, exc_info=True)
             return None
-        espn_names = sorted({n for g in games for n in (g.home, g.away)})
-        names = self.matcher.resolve(league.code, espn_names, fitted.teams)
-        return FormationAnalyzer(games, names, fitted)
 
     def _morning(self, now: datetime, local: datetime, force: bool, persist: bool, day: date | None = None) -> bool:
         """Relatório da manhã (uma vez por dia, a partir de report_hour): jogos das próximas horas ou de `day`."""
@@ -206,6 +227,8 @@ class DailyAnalysis:
             all_results += scan.results
             corner_games += scan.corners
         candidates, fillers, high = self._corner_bets(corner_games, candidates, fillers, high, warnings)
+        if persist:
+            self._save_sheets(today)
         if (left := self._credits()) is not None and left < self.settings.odds_api_low_credits:
             warnings.append(f"The Odds API: restam {left} créditos este mês (cada relatório gasta 2 por liga com "
                             "jogos)")
@@ -274,12 +297,15 @@ class DailyAnalysis:
         current = season_code(today)
         season = [r for r in results if season_code(r.day) == current]
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
-        tactics = self._tactics(league, fitted)
         corner_fit = self.corners.fit(results, today) if self.corners else None
         corner_games: dict[tuple[str, str], CornerGame] = {}
         events, warnings = self._events(league, window)
         lines = self._reference_lines(league, window, warnings) if events else []  # sem jogos, não gasta créditos
         names = self._names(league, events, lines, fitted)
+        espn = self._espn(league, fitted, results) if events else None
+        if espn:  # jogos fora da liga dos últimos dias das equipas que vão jogar (contexto de cansaço)
+            self._refresh_midweek(espn, league, {n for e in events for n in (names.get(e.home), names.get(e.away))
+                                                 if n}, today)
         implied = ImpliedGoals(ImpliedGoals.RHO, fitted.half_time_share, fitted.max_goals)
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
@@ -307,7 +333,7 @@ class DailyAnalysis:
             if event.boosted and references[key] is None:
                 continue  # um boost só conta com o preço justo da Pinnacle
             reference, books = references[key], self._books(event)
-            context = self._context(patterns, schedule, tactics, home, away)
+            context = self._context(patterns, schedule, home, away) | self._espn_blocks(espn, event, home, away)
             prediction, books = self._add_corners(corner_fit, league, event, home, away, prediction, reference, books,
                                                   context, self._match_line(lines, names, home, away, event.kickoff),
                                                   corner_games)
@@ -462,12 +488,28 @@ class DailyAnalysis:
         return events + apply_boosts(events, [boost for source in self.boosts for boost in source.fetch()]), warnings
 
     @staticmethod
-    def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, tactics: FormationAnalyzer | None,
-                 home: str, away: str) -> dict:
-        """Padrões das duas equipas, nível dos adversários, formações e confrontos diretos (análise e relatório)."""
+    def _refresh_midweek(espn: EspnLeagueContext, league: League, teams: set[str], today: date) -> None:
+        """Lê na ESPN os jogos fora da liga dos últimos dias destas equipas (sem dados, não há factos de cansaço)."""
+        try:
+            log.info("%s: %d jogos fora da liga lidos", league.name, espn.refresh(teams, today))
+        except Exception:  # contexto apenas: nunca impede o relatório
+            log.warning("%s: jogos fora da liga indisponíveis", league.name, exc_info=True)
+
+    @staticmethod
+    def _espn_blocks(espn: EspnLeagueContext | None, event: OddsEvent, home: str, away: str) -> dict:
+        """Táticas e jogos a meio da semana do jogo (só contexto; vazio sem dados ou se algo falhar)."""
+        if espn is None:
+            return {}
+        try:
+            return espn.blocks(home, away, event.home, event.away, event.kickoff)
+        except Exception:  # contexto apenas: nunca impede a análise do jogo
+            log.warning("Contexto da ESPN indisponível para %s – %s", home, away, exc_info=True)
+            return {}
+
+    @staticmethod
+    def _context(patterns: PatternAnalyzer, schedule: ScheduleAnalyzer, home: str, away: str) -> dict:
+        """Padrões das duas equipas, nível dos adversários e confrontos diretos (análise e relatório)."""
         context: dict = {"head_to_head": patterns.head_to_head(home, away)}
-        if tactics and (matchup := tactics.matchup(home, away)):
-            context["tactics"] = matchup
         for key, team, venue in (("home_team", home, "home"), ("away_team", away, "away")):
             if (pattern := patterns.team(team, venue)) is None:
                 continue

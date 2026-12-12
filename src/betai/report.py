@@ -281,6 +281,8 @@ class ReportBuilder:
                 lines.append("🆚 Contra quem (últimos 6):\n" + "\n".join(f"      {t}" for t in levels if t))
         if tactics := self.tactics(bet):
             lines.append(tactics)
+        if fatigue := self.fatigue(bet):
+            lines.append(fatigue)
         return "\n".join(lines)
 
     def detailed_block(self, number: int, bet: ValueBet, day: date, icon: str | None = None,
@@ -307,12 +309,39 @@ class ReportBuilder:
 
     @staticmethod
     def tactics(bet: ValueBet) -> str:
-        """ "🧩 Tática: A 4-2-3-1 · B 3-4-2-1" (vazio sem as duas formações)."""
+        """ "🧩 Tática: A 4-2-3-1 (domina a posse) · B 5-3-2 (bloco baixo)" e, se houver, a frase do registo mais
+        forte (citada tal e qual; vazio sem perfis).
+
+        Lê context["tactics"] (espn_context.EspnLeagueContext): "home_profile"/"away_profile" e "records".
+        """
         info = bet.context.get("tactics") or {}
-        home_f, away_f = info.get("home_usual_formation"), info.get("away_usual_formation")
-        if not home_f or not away_f:
+        sides = []
+        for name, key in ((bet.event.home, "home_profile"), (bet.event.away, "away_profile")):
+            profile = info.get(key) or {}
+            style = profile.get("possession_style")
+            parts = [p for p in (profile.get("usual_formation"),
+                                 f"({style})" if style in ("domina a posse", "bloco baixo") else None) if p]
+            if parts:
+                sides.append(f"{escape(name)} {' '.join(parts)}")
+        if not sides:
             return ""
-        return f"🧩 Tática: {escape(bet.event.home)} {home_f} · {escape(bet.event.away)} {away_f}"
+        line = "🧩 Tática: " + " · ".join(sides)
+        if records := info.get("records"):
+            line += f"\n      <i>{escape(records[0]['sentence'])}</i>"
+        return line
+
+    @staticmethod
+    def fatigue(bet: ValueBet) -> str:
+        """ "🔋 <equipa> jogou na quarta…" por equipa com factos e a nota de que já está no preço (vazio sem factos).
+
+        Lê context["midweek"] (espn_context.EspnLeagueContext): "home"/"away" com "facts", e "note".
+        """
+        info = bet.context.get("midweek") or {}
+        lines = [f"🔋 {escape(' '.join(facts))}" for side in ("home", "away")
+                 if (facts := (info.get(side) or {}).get("facts"))]
+        if lines and info.get("note"):
+            lines.append(f"      <i>{escape(info['note'])}</i>")
+        return "\n".join(lines)
 
     @staticmethod
     def opponents(name: str, team: dict) -> str:

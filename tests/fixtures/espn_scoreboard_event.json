@@ -1,0 +1,138 @@
+{
+ "id": "704301",
+ "date": "2024-09-01T12:30Z",
+ "competitions": [
+  {
+   "id": "704301",
+   "date": "2024-09-01T12:30Z",
+   "status": {
+    "clock": 5400.0,
+    "displayClock": "90'+9'",
+    "period": 2,
+    "type": {
+     "id": "28",
+     "name": "STATUS_FULL_TIME",
+     "state": "post",
+     "completed": true,
+     "description": "Full Time",
+     "detail": "FT",
+     "shortDetail": "FT"
+    }
+   },
+   "competitors": [
+    {
+     "id": "363",
+     "homeAway": "home",
+     "score": "1",
+     "team": {
+      "id": "363",
+      "displayName": "Chelsea"
+     },
+     "statistics": [
+      {
+       "name": "appearances",
+       "abbreviation": "APP",
+       "displayValue": "14"
+      },
+      {
+       "name": "foulsCommitted",
+       "abbreviation": "FC",
+       "displayValue": "9"
+      },
+      {
+       "name": "wonCorners",
+       "abbreviation": "CW",
+       "displayValue": "4"
+      },
+      {
+       "name": "goalAssists",
+       "abbreviation": "A",
+       "displayValue": "1"
+      },
+      {
+       "name": "possessionPct",
+       "abbreviation": "PP",
+       "displayValue": "62.8"
+      },
+      {
+       "name": "shotAssists",
+       "abbreviation": "SHAST",
+       "displayValue": "10"
+      },
+      {
+       "name": "shotsOnTarget",
+       "abbreviation": "SOG",
+       "displayValue": "7"
+      },
+      {
+       "name": "totalGoals",
+       "abbreviation": "G",
+       "displayValue": "1"
+      },
+      {
+       "name": "totalShots",
+       "abbreviation": "SHOT",
+       "displayValue": "13"
+      }
+     ]
+    },
+    {
+     "id": "384",
+     "homeAway": "away",
+     "score": "1",
+     "team": {
+      "id": "384",
+      "displayName": "Crystal Palace"
+     },
+     "statistics": [
+      {
+       "name": "appearances",
+       "abbreviation": "APP",
+       "displayValue": "14"
+      },
+      {
+       "name": "foulsCommitted",
+       "abbreviation": "FC",
+       "displayValue": "13"
+      },
+      {
+       "name": "wonCorners",
+       "abbreviation": "CW",
+       "displayValue": "5"
+      },
+      {
+       "name": "goalAssists",
+       "abbreviation": "A",
+       "displayValue": "0"
+      },
+      {
+       "name": "possessionPct",
+       "abbreviation": "PP",
+       "displayValue": "37.2"
+      },
+      {
+       "name": "shotAssists",
+       "abbreviation": "SHAST",
+       "displayValue": "7"
+      },
+      {
+       "name": "shotsOnTarget",
+       "abbreviation": "SOG",
+       "displayValue": "3"
+      },
+      {
+       "name": "totalGoals",
+       "abbreviation": "G",
+       "displayValue": "1"
+      },
+      {
+       "name": "totalShots",
+       "abbreviation": "SHOT",
+       "displayValue": "9"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

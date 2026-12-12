@@ -31,6 +31,7 @@ class FinalScore:
         away_goals: Golos de fora.
         completed: True se o jogo terminou.
         event_id: Identificador do jogo na ESPN (para pedir o resultado ao intervalo).
+        corners: Cantos (casa, fora), quando o placar os dá ("wonCorners"); None se faltarem.
     """
 
     kickoff: datetime
@@ -40,6 +41,19 @@ class FinalScore:
     away_goals: int
     completed: bool
     event_id: str = ""
+    corners: tuple[int, int] | None = None
+
+
+def _corners(sides: dict[str, dict]) -> tuple[int, int] | None:
+    """Cantos de cada equipa nas estatísticas do placar ("wonCorners"); None se faltar algum."""
+    found = []
+    for side in ("home", "away"):
+        values = [s.get("displayValue") for s in sides[side].get("statistics") or [] if s.get("name") == "wonCorners"]
+        try:
+            found.append(int(float(values[0])))
+        except (IndexError, TypeError, ValueError):
+            return None
+    return found[0], found[1]
 
 
 class EspnScores:
@@ -80,6 +94,7 @@ class EspnScores:
                     away=sides["away"]["team"]["displayName"], home_goals=int(sides["home"]["score"]),
                     away_goals=int(sides["away"]["score"]),
                     completed=bool(competition["status"]["type"].get("completed")), event_id=str(event.get("id", "")),
+                    corners=_corners(sides),
                 ))
             except (KeyError, IndexError, TypeError, ValueError):
                 continue

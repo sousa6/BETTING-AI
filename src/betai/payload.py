@@ -12,16 +12,17 @@ LLM é instruído a não a escrever. Chaves combinadas com os outros módulos:
   fora, golos por jogo, % de mais de 2,5 e de ambas marcam, últimos jogos com o nível do adversário,
   "points_vs_expected". Aqui junta-se "form_last_6_counts" ("4V 1E 1D"). Secções "form" e "market".
 - "head_to_head" (patterns.py): lista de textos "dd/mm/aaaa A 2-1 B", o mais recente primeiro. Secção "h2h".
-- "tactics" (formations.py / tactics.py): dicionário com "home_usual_formation", "away_usual_formation" e,
-  opcionalmente, "records_vs_opponent_profile": [{"team", "opponent_profile", "games", "points_per_game",
-  "points_vs_expected_per_game", "sample_label"}]. O "sample_label" (ex.: "amostra pequena (3 jogos)") é citado
-  sempre. Secção "tactics" (só contexto: as formações não preveem resultados).
-- "midweek" (fatigue.py): lista, um elemento por equipa: {"team", "date", "competition", "result", "days_rest",
-  "players_full_game", "subbed_off", "confidence_label"} ou {"team", "european_or_cup_games_last_7_days": 0}.
+- "tactics" (espn_context.py / tactics.py): {"home_profile", "away_profile", "records": [{"side", "team",
+  "opponent_profile", "games", "points_per_game", "expected_points_per_game", "sample_label", "sentence"}], "note"},
+  o registo mais forte primeiro. A "sentence" (com o "sample_label", ex.: "amostra pequena") é citada palavra por
+  palavra. Secção "tactics" (só contexto: os registos contra perfis não preveem resultados).
+- "midweek" (espn_context.py / fatigue.py): {"home": {"team", "competition", "days_ago", "facts",
+  "confidence_label"}, "away": {…}, "note"}, só com as equipas que jogaram fora da liga nos últimos dias.
   "fatigue" é aceite como sinónimo e passa a "midweek" no pedido. Secção "fatigue".
-- "corners" (corner_model.py / corner_markets.py): dicionário com as médias de cantos, a estimativa para a linha,
-  "source" ("pinnacle" ou "corners_model") e "confidence_label". Numa aposta de cantos sem a Pinnacle
-  ("source": "corners_model") a fonte da probabilidade passa a "corners_model". Secção "market".
+- "corners" (corner_screen.corner_context): {"expected_home", "expected_away", "expected_total", "source"
+  ("pinnacle" ou "corners_model"), "lines": [{"market", "margin_pct", "source", "selections"}], "label",
+  "confidence_label"}. Numa aposta de cantos sem a Pinnacle ("source": "corners_model") a fonte da probabilidade
+  passa a "corners_model". Secção "market".
 - "probability_source" (opcional): sobrepõe a fonte da probabilidade ("pinnacle", "model_and_bookmaker",
   "corners_model"); não vai como bloco para o pedido.
 """

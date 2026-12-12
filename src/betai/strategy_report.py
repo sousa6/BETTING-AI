@@ -142,17 +142,21 @@ class StrategySection:
         """Dia sem apostas com stake: não apostar (ou manter as de um relatório anterior)."""
         if previous:
             return f"{HEAD}\n<b>Sem apostas novas: a estratégia são as {previous} já enviadas para este dia.</b>"
-        blocks = [f"{HEAD}\n<b>Hoje a melhor estratégia é não apostar.</b> Nenhuma odd da Betclic ou da Betano paga "
-                  "mais do que a aposta vale (contra a Pinnacle): qualquer aposta, dupla ou tripla perde dinheiro a "
-                  "prazo."]
+        blocks = [f"{HEAD}\n<b>Hoje a melhor estratégia é não apostar.</b> Nenhuma aposta passou as regras do "
+                  "dia (valor mínimo contra a Pinnacle, hipótese mínima e notícias): apostar só por apostar perde "
+                  "dinheiro a prazo."]
         if fun := plan.alternative:
             bet = fun.bets[0]
             leg = bet.legs[0]
+            if bet.edge < 0:
+                average = f"<b>perde em média {pct(abs(bet.edge))} do apostado</b>"
+            else:
+                average = f"ganha em média {pct(bet.edge)} do apostado, abaixo do valor mínimo exigido"
             blocks.append(
                 f"🎲 <i>Se quiseres mesmo apostar, a menos má:</i> <b>{escape(leg.label)}</b> ({escape(leg.match)}) · "
                 f"odd {odds(bet.odds)} na {escape(bet.bookmaker)} · <b>{self.stake(bet.stake)}</b>\n"
-                f"      Termina o dia com lucro {pct(fun.p_profit, 0)} das vezes, mas <b>perde em média "
-                f"{pct(abs(bet.edge))} do apostado</b> ({self.money(fun.expected_profit, signed=True)}).")
+                f"      Termina o dia com lucro {pct(fun.p_profit, 0)} das vezes; {average} "
+                f"({self.money(fun.expected_profit, signed=True)}).")
         if comparison := self.comparison(double):
             blocks.append(comparison)
         return "\n\n".join(blocks)

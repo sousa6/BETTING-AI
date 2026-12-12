@@ -10,7 +10,7 @@ import pytest
 
 from betai import markets
 from betai.results import MatchResult, parse_results
-from betai.scores import FinalScore
+from betai.scores import EspnScores, FinalScore
 from betai.tracker import PickHistory
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -90,7 +90,7 @@ def test_corner_picks_wait_for_the_corners():
 
 
 class CountingScores:
-    """Placar falso que conta as procuras (o placar da ESPN não tem cantos)."""
+    """Placar falso que conta as procuras."""
 
     def __init__(self, score):
         self.score, self.calls = score, 0
@@ -103,10 +103,34 @@ class CountingScores:
         return None
 
 
-def test_live_settlement_leaves_corner_picks_pending_and_settles_the_others():
+def test_live_settlement_without_corners_in_the_scoreboard_leaves_corner_picks_pending():
     score = FinalScore(datetime(2026, 12, 12, 15, tzinfo=UTC), "A", "B", 2, 1, True, "99")
     picks = [pick("corners_total", "O9.5"), pick("totals", "O2.5"), pick("corners_handicap", "-1.5|1")]
     scores = CountingScores(score)
     assert PickHistory(picks).settle_live(scores, {"E0": "eng.1"}, datetime(2026, 12, 12, 18, tzinfo=UTC)) == 1
     assert [p["status"] for p in picks] == ["pending", "won", "pending"]
-    assert scores.calls == 1  # nem procura o placar das de cantos
+
+
+def test_live_settlement_uses_the_scoreboard_corners_the_same_evening():
+    score = FinalScore(datetime(2026, 12, 12, 15, tzinfo=UTC), "A", "B", 2, 1, True, "99", corners=(7, 4))
+    picks = [pick("corners_total", "O9.5"), pick("corners_handicap", "-1.5|1"), pick("1x2", "1")]
+    assert PickHistory(picks).settle_live(CountingScores(score), {"E0": "eng.1"},
+                                          datetime(2026, 12, 12, 18, tzinfo=UTC)) == 3
+    assert [p["status"] for p in picks] == ["won", "won", "won"]
+    assert picks[0]["corners"] == "7-4" and "corners" not in picks[2]
+
+
+def test_scoreboard_parse_reads_won_corners_and_tolerates_their_absence():
+    def side(where, name, goals, stats):
+        return {"homeAway": where, "score": str(goals), "team": {"displayName": name}, "statistics": stats}
+
+    def event(stats_home, stats_away):
+        return {"date": "2026-12-12T15:00Z", "id": "1", "competitions": [{
+            "status": {"type": {"completed": True}},
+            "competitors": [side("home", "A", 2, stats_home), side("away", "B", 1, stats_away)]}]}
+
+    corners = [{"name": "wonCorners", "displayValue": "6"}, {"name": "possessionPct", "displayValue": "55.1"}]
+    bad = [{"name": "wonCorners", "displayValue": "x"}]
+    parsed = EspnScores.parse({"events": [event(corners, [{"name": "wonCorners", "displayValue": "3"}]),
+                                          event(corners, []), event([], bad)]})
+    assert [g.corners for g in parsed] == [(6, 3), None, None]

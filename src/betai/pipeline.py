@@ -231,7 +231,7 @@ class DailyAnalysis:
             self._save_sheets(today)
         if (left := self._credits()) is not None and left < self.settings.odds_api_low_credits:
             warnings.append(f"The Odds API: restam {left} créditos este mês (cada relatório gasta 2 por liga com "
-                            "jogos)")
+                            "jogos e 1 por jogo nos cantos da Pinnacle)")
         settled = self.history.settle(all_results)
         self.plans.settle(self.store.picks)
         log.info("CLV juntado a %d apostas", self.history.add_closing(all_results))

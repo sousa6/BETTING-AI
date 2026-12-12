@@ -221,7 +221,9 @@ class SectionParser:
                 self.dropped.append(f"{topic}: conclusão com números fora dos dados {bad}")
                 continue  # o preço e o veredicto voltam pelo complete() com o texto do código
             facts = []
-            for fact in (item.get("facts") or []) if topic != "verdict" else []:
+            raw = item.get("facts") or []
+            raw = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []  # um facto solto conta
+            for fact in raw if topic != "verdict" else []:
                 fact = _clean(fact)
                 if not fact:
                     continue
@@ -326,6 +328,16 @@ class TelegramHtml:
         return len(text.encode("utf-16-le")) // 2
 
 
+def _cut_utf16(text: str, units: int) -> str:
+    """Corta o texto a `units` unidades UTF-16 (como o Telegram conta), sem partir um emoji ao meio."""
+    used = 0
+    for i, char in enumerate(text):
+        used += len(char.encode("utf-16-le")) // 2
+        if used > units:
+            return text[:i]
+    return text
+
+
 # ---------------------------------------------------------------- desenho
 
 
@@ -417,7 +429,7 @@ def split_messages(blocks: list[str], limit: int = TELEGRAM_LIMIT, joiner: str =
         chunk = ""
         for line in block.split("\n"):
             if TelegramHtml.visible_length(line) > limit:
-                line = escape(unescape(_TAG.sub("", line)))[: limit - 1]
+                line = escape(_cut_utf16(unescape(_TAG.sub("", line)), limit - 1))
             candidate = f"{chunk}\n{line}" if chunk else line
             if TelegramHtml.visible_length(candidate) > limit:
                 pieces.append(chunk)

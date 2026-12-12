@@ -24,6 +24,7 @@ Com fillers_staked = false, os complementos aparecem sem stake (como a lista "al
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 
 from .bookmakers import SELECTIONS, OddsEvent
@@ -123,9 +124,16 @@ class ValueBet:
 class ValueFinder:
     """Aplica as regras de valor e de stake."""
 
-    def __init__(self, rules: StakeSettings) -> None:
-        """Cria o avaliador com as regras do config.yaml."""
+    def __init__(self, rules: StakeSettings, bankroll: float | None = None) -> None:
+        """Cria o avaliador com as regras do config.yaml.
+
+        Args:
+            rules: Regras de valor e de stake.
+            bankroll: Banca em euros: converte a aposta máxima de um boost (em euros) em fração da banca (None =
+                sem esse limite).
+        """
         self.rules = rules
+        self.bankroll = bankroll
 
     def best_bet(self, league: str, code: str, event: OddsEvent, home: str, away: str,
                  prediction: Probabilities, relaxed: bool = False,
@@ -271,7 +279,8 @@ class ValueFinder:
                  already_stake: float = 0.0) -> list[ValueBet]:
         """Stakes finais: retira as desaconselhadas, reduz as de cautela, aplica os limites e ordena por valor.
 
-        A stake de uma aposta com valor fica entre a de complemento (filler_stake, reduzida pela cautela) e max_stake.
+        A stake de uma aposta com valor fica entre a de complemento (filler_stake, reduzida pela cautela) e max_stake,
+        e nunca passa a aposta máxima que a casa aceita num boost (com a banca conhecida).
 
         Se ficarem menos de min_picks apostas com valor, junta as melhores de complemento (não desaconselhadas,
         de jogos ainda sem aposta), com a stake de complemento (sem stake com fillers_staked = false). A exposição
@@ -290,7 +299,7 @@ class ValueFinder:
             factor = r.caution_factor if bet.verdict == "caution" else 1.0
             # uma aposta com valor nunca fica abaixo da stake de complemento (nem é trocada por uma sem valor)
             stake = max(min(bet.stake * factor, r.max_stake), r.filler_stake * factor)
-            kept.append(replace(bet, stake=stake))
+            kept.append(replace(bet, stake=min(stake, self.house_limit(bet))))
         kept = sorted(kept, key=lambda b: b.edge, reverse=True)[: max(0, r.max_picks - already)]
         used = {(b.home, b.away) for b in kept}
         for extra in sorted(fillers or [], key=lambda b: b.edge, reverse=True):
@@ -307,3 +316,9 @@ class ValueFinder:
             scale = room / total
             kept = [replace(b, stake=b.stake * scale) for b in kept]
         return [replace(b, stake=round(b.stake, 4)) for b in kept]
+
+    def house_limit(self, bet: ValueBet) -> float:
+        """Aposta máxima aceite pela casa, em fração da banca (a de um boost; infinito se não houver limite)."""
+        limit = bet.event.max_stake
+        # arredondada para baixo às 4 casas da stake final: nunca a ultrapassa por arredondamento
+        return math.floor(limit / self.bankroll * 10_000) / 10_000 if limit and self.bankroll else math.inf

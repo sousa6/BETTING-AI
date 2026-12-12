@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -509,3 +510,11 @@ def test_bets_already_suggested_for_the_day_count_for_the_minimum_maximum_and_ex
     assert [b.home for b in final] == ["V1"]  # mínimo já cumprido; máximo 4 - 3 = 1
     assert round(sum(b.stake for b in final), 4) <= 0.02  # exposição: só sobram 2%
     assert [b.home for b in finder.finalize([], fillers, already=2)] == ["F1"]  # falta 1 para o mínimo
+
+
+def test_finalize_never_lists_a_boost_above_what_the_bookmaker_accepts():
+    boosted = bet(0.12, 0.03, home="Boost")
+    boosted = replace(boosted, event=replace(boosted.event, max_stake=0.5))  # 0,50 € numa banca de 30 €
+    final = ValueFinder(StakeSettings(max_stake=0.03), bankroll=30.0).finalize([boosted, bet(0.08, 0.02, home="B")])
+    assert [b.stake for b in final] == [0.0166, 0.02]  # 0,5/30 = 0,01666… arredondado para baixo
+    assert ValueFinder(StakeSettings(max_stake=0.03)).finalize([boosted])[0].stake == 0.03  # sem banca, sem limite

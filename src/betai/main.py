@@ -85,12 +85,13 @@ def main(argv: list[str] | None = None) -> int:
         bookmakers=bookmakers,
         reference=PinnacleOdds(session, settings.odds_api_key, settings.odds_cache_path)
         if settings.odds_api_key else None,
+        # 1 crédito por jogo: nunca num --dry-run (os cantos ficam só como informação, sem aposta)
         corner_reference=PinnacleCorners(session, settings.odds_api_key, settings.odds_cache_path)
-        if settings.odds_api_key and settings.corners_enabled else None,
+        if settings.odds_api_key and settings.corners_enabled and not args.dry_run else None,
         boosts=boosts,
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),
-        finder=ValueFinder(settings.stake),
+        finder=ValueFinder(settings.stake, settings.bankroll_eur),
         news=NewsSearch(session, settings.news_max_age_hours),
         analyst=BetAnalyst(llm, settings.stake.min_edge),
         notifier=notifier,

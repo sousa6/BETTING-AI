@@ -127,8 +127,8 @@ class PickHistory:
     def settle_live(self, scores: EspnScores, espn_leagues: dict[str, str], now: datetime) -> int:
         """Liquida as apostas pendentes dos últimos dias com o placar do próprio dia (ESPN).
 
-        O placar não tem os cantos: as apostas de cantos ficam pendentes até o football-data os publicar (ver
-        settle).
+        As apostas de cantos liquidam-se com os cantos do placar ("wonCorners"); se o placar não os tiver, ficam
+        pendentes até o football-data os publicar (ver settle).
 
         Args:
             scores: Fonte do placar.
@@ -143,7 +143,7 @@ class PickHistory:
             kickoff = datetime.fromisoformat(pick["kickoff"])
             league = espn_leagues.get(pick["league"])
             if pick["status"] != "pending" or not league or now - kickoff < timedelta(minutes=105) \
-                    or now - kickoff > timedelta(days=4) or markets.is_corner(pick.get("market")):
+                    or now - kickoff > timedelta(days=4):
                 continue
             home_name, _, away_name = pick["match"].partition(" - ")
             score = scores.find(league, kickoff, [pick.get("event_home", home_name), pick["home"]],
@@ -151,7 +151,7 @@ class PickHistory:
             if not score:
                 continue
             half = scores.half_time(league, score) if pick.get("market") == "ht" else None
-            settled += self._apply(pick, (score.home_goals, score.away_goals), half)
+            settled += self._apply(pick, (score.home_goals, score.away_goals), half, score.corners)
         return settled
 
     def played_on(self, day: date, timezone: str) -> list[dict]:

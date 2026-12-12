@@ -86,3 +86,16 @@ def test_other_errors_stop_without_logging_the_token(caplog):
     offline = FakeSession(requests.ConnectionError("https://api.telegram.org/botSECRET-TOKEN/sendMessage"))
     assert notifier(offline, []).send(["a"]) is False
     assert "SECRET-TOKEN" not in caplog.text and "ConnectionError" in caplog.text
+
+
+def test_a_failed_message_after_the_summary_does_not_stop_the_others(caplog):
+    caplog.set_level(logging.ERROR)
+    session, waits = FakeSession(response(200), response(500, {"description": "Internal"}), response(200)), []
+    assert notifier(session, waits).send(["resumo", "aposta 1", "aposta 2"]) is True
+    assert [p["text"] for p in session.posts] == ["resumo", "aposta 1", "aposta 2"]
+    assert "1 de 3 mensagens" in caplog.text
+
+
+def test_a_failed_summary_stops_so_the_report_can_be_sent_again():
+    session = FakeSession(response(500), response(200))
+    assert notifier(session, []).send(["resumo", "aposta 1"]) is False and len(session.posts) == 1

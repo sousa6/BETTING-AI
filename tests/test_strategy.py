@@ -262,3 +262,13 @@ def test_evening_block_shows_the_result_and_what_was_predicted():
     text = plain(section.evening(history.for_day(date(2026, 12, 11)), history.performance(date(2026, 12, 11))))
     assert "Estratégia do dia: ✅ +0,60 €" in text
     assert "Estratégia, últimos 30 dias: 1 de 1 dias com lucro (previstos 0,6) · +0,60 €" in text
+
+
+def test_a_day_without_bets_never_claims_the_least_bad_bet_loses_when_it_has_value():
+    # a menos má tem valor (+1,5%), mas não passou as regras do dia (ex.: abaixo do valor mínimo)
+    legs = [leg("Positivo", 0.70, 1.45, kind="high"), leg("Negativo", 0.60, 1.55, kind="high")]
+    text = plain(StrategySection(100).render(plan_day(legs, 100)))
+    assert "Nenhuma aposta passou as regras do dia" in text and "Nenhuma odd" not in text
+    assert "ganha em média 1,5% do apostado, abaixo do valor mínimo" in text and "perde em média" not in text
+    losing = plain(StrategySection(100).render(plan_day([leg("Negativo", 0.60, 1.55, kind="high")], 100)))
+    assert "perde em média 7,0% do apostado" in losing

@@ -158,6 +158,13 @@ def test_parser_cleans_markup_and_drops_invented_numbers():
     assert any("73" in d for d in parser.dropped) and any("form: conclusão" in d for d in parser.dropped)
 
 
+def test_parser_takes_a_lone_fact_string_as_one_fact_never_as_letters():
+    parser = SectionParser(available_topics(PAYLOAD), NumberGuard(PAYLOAD))
+    parsed = parser.parse([{"topic": "price", "conclusion": "Há valor.", "facts": "48% de hipóteses"},
+                           {"topic": "form", "conclusion": "Boa forma.", "facts": {"x": 1}}])
+    assert [s.facts for s in parsed] == [("48% de hipóteses",), ()]
+
+
 def test_price_fallback_wording():
     value = price_fallback(0.484, 2.22, 0.0747, pinnacle=True)
     assert value.conclusion.startswith("Há valor") and "48%" in value.facts[0] and "2,22" in value.facts[0]
@@ -217,6 +224,13 @@ def test_split_never_exceeds_the_limit_nor_cuts_a_tag():
 def test_split_measures_emojis_like_telegram():
     block = "🎯" * 1500  # 1500 caracteres no Python, 3000 unidades no Telegram
     assert len(split_messages([block, block], limit=4096)) == 2
+
+
+def test_a_single_huge_line_is_cut_by_telegram_units_without_breaking_entities():
+    line = "⚠️ Avisos: " + " · ".join(f"🎯 A & B {i}" for i in range(900))  # muito acima das 4096 unidades
+    messages = split_messages([line], limit=4096)
+    assert len(messages) == 1 and TelegramHtml.visible_length(messages[0]) <= 4096
+    assert "&amp;" in messages[0] and not messages[0].rstrip().endswith("&amp")
 
 
 # ---------------------------------------------------------------- pedido ao LLM

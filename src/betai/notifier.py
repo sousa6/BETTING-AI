@@ -20,7 +20,12 @@ class Notifier(ABC):
 
     @abstractmethod
     def send(self, messages: list[str]) -> bool:
-        """Envia as mensagens pela ordem; True se todas seguiram."""
+        """Envia as mensagens pela ordem.
+
+        Returns:
+            True se a primeira (o resumo do relatório) seguiu: a partir daí o relatório conta como enviado (as
+            apostas ficam registadas e uma nova execução não o repete), mesmo que alguma das seguintes falhe.
+        """
 
 
 class ConsoleNotifier(Notifier):
@@ -65,13 +70,24 @@ class TelegramNotifier(Notifier):
         self.sleep = sleep
 
     def send(self, messages: list[str]) -> bool:
-        """Envia cada mensagem (pausa entre elas; só a primeira com som); pára no primeiro erro."""
+        """Envia cada mensagem (pausa entre elas; só a primeira com som).
+
+        Se a primeira falhar, pára (nada chegou: uma nova execução pode repetir o relatório inteiro). Uma falha
+        numa das seguintes fica no log e as outras seguem na mesma: o resumo já chegou, e repetir o relatório
+        enviaria tudo outra vez.
+        """
+        failed = 0
         for i, text in enumerate(messages):
             if i:
                 self.sleep(self.pause)
-            if not self._deliver(text, silent=i > 0):
+            if self._deliver(text, silent=i > 0):
+                continue
+            if i == 0:
                 return False
-        return True
+            failed += 1
+        if failed:
+            log.error("Telegram: %d de %d mensagens não seguiram", failed, len(messages))
+        return bool(messages)
 
     def _post(self, payload: dict) -> requests.Response | None:
         """Envia o pedido; devolve a resposta (também nos erros HTTP) ou None numa falha de rede."""

@@ -167,9 +167,11 @@ cada equipa, `alternate_team_totals_corners`; handicap, `alternate_spreads_corne
 com os três, ~270 por mês só nos cantos, o que já não cabe no plano grátis. As respostas ficam 2 h em
 `state/odds_cache.json`.
 
-**Liquidação.** Pelos cantos do football-data (colunas HC/AC, 2 a 3 vezes por semana): o placar da ESPN não tem
-cantos, por isso no balanço da noite as apostas de cantos ficam ⏳ até lá. No GitHub não há cantos (a Betclic recusa
-os servidores do GitHub).
+**Liquidação.** No balanço da noite, pelos cantos do placar da ESPN ("wonCorners"); se o placar não os tiver, a
+aposta fica ⏳ até o football-data os publicar (colunas HC/AC, 2 a 3 vezes por semana; liquidada no relatório
+seguinte, conta nos totais mas não aparece no balanço de um dia). No GitHub não há apostas de cantos novas (a Betclic
+recusa os servidores do GitHub). O `--dry-run` não pede os cantos da Pinnacle (não gasta créditos): aí os cantos
+são só informação.
 
 **Para a explicação.** Cada jogo analisado leva `context["corners"]`: cantos esperados (casa, fora, total), a linha
 principal de cada mercado com a odd justa (da Pinnacle se houver, senão do modelo), a odd da Betclic e a margem, a
@@ -275,6 +277,10 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",
   "Napoli") por semelhança e, nos difíceis, pelo LLM (só entre as equipas da mesma liga); ficam guardados no estado.
 - Equipas recém-promovidas têm poucos dados: o modelo puxa-as para a média da liga.
+- **Números dos estudos**: os resultados citados em «Estratégia do dia», «Cantos», «Táticas» e «Jogos a meio da
+  semana» vêm de estudos pontuais feitos em dezembro de 2026 com os dados do football-data e da ESPN. Os scripts
+  desses estudos não estão no repositório (só os backtests de `scripts/`) e o bot não os recalcula: valem como
+  ordem de grandeza e devem ser refeitos se as regras mudarem.
 - Taças e competições europeias não estão incluídas no modelo (o football-data só tem campeonatos); só entram como
   contexto («Jogos a meio da semana»).
 

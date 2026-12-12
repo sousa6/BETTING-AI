@@ -122,12 +122,38 @@ def test_matchup_gives_only_the_usual_formations_and_ignores_unknown_teams():
     assert FormationAnalyzer([], NAMES, MODEL).matchup("A", "B") == {}
 
 
-def test_report_tactics_line_shows_both_formations_only():
+def test_report_tactics_line_shows_profiles_and_at_most_one_record():
     b = reviewed_bet()
-    b.context["tactics"] = {"home_usual_formation": "4-2-3-1", "away_usual_formation": "3-4-2-1"}
-    assert plain(ReportBuilder.tactics(b)) == "🧩 Tática: A 4-2-3-1 · FC Porto 3-4-2-1"
-    b.context["tactics"] = {"home_usual_formation": "4-2-3-1", "away_usual_formation": None}
+    sentence = ("FC Porto fez 1,5 pts/jogo contra defesas a 3/5 (esperado 2,2), 15 jogos — amostra pequena, não muda a "
+                "probabilidade")
+    b.context["tactics"] = {
+        "home_profile": {"usual_formation": "4-2-3-1", "possession_style": "domina a posse"},
+        "away_profile": {"usual_formation": "5-3-2", "possession_style": "bloco baixo"},
+        "records": [{"side": "away", "sentence": sentence, "sample_label": "amostra pequena"},
+                    {"side": "home", "sentence": "Outra frase", "sample_label": "amostra pequena"}],
+        "note": "Só contexto"}
+    text = plain(ReportBuilder.tactics(b))
+    assert text == f"🧩 Tática: A 4-2-3-1 (domina a posse) · FC Porto 5-3-2 (bloco baixo)\n      {sentence}"
+    b.context["tactics"] = {"home_profile": {"usual_formation": "4-4-2", "possession_style": "posse repartida"},
+                            "away_profile": {}, "records": []}
+    assert plain(ReportBuilder.tactics(b)) == "🧩 Tática: A 4-4-2"
+    b.context["tactics"] = {"home_profile": {}, "away_profile": {}}
     assert ReportBuilder.tactics(b) == ""
+    del b.context["tactics"]
+    assert ReportBuilder.tactics(b) == ""
+
+
+def test_report_fatigue_line_shows_facts_and_the_price_note():
+    b = reviewed_bet()
+    assert ReportBuilder.fatigue(b) == ""
+    b.context["midweek"] = {"away": {"team": "FC Porto", "facts": ["FC Porto jogou na quarta em casa (Liga dos "
+                                                                   "Campeões), há 4 dias.", "Carga alta."],
+                                     "confidence_label": "sem efeito comprovado"},
+                            "note": "O preço já tem em conta este calendário."}
+    assert plain(ReportBuilder.fatigue(b)) == ("🔋 FC Porto jogou na quarta em casa (Liga dos Campeões), há 4 dias. "
+                                               "Carga alta.\n      O preço já tem em conta este calendário.")
+    text = plain(ReportBuilder().bet_block(0, b, date(2026, 12, 11)))
+    assert "🔋 FC Porto jogou na quarta" in text
 
 # ---------- estatísticas, formato antigo e recuperação ----------
 

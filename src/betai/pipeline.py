@@ -17,6 +17,9 @@ from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from .boosts import BoostSource, apply_boosts
 from .config import League, Settings
+from .corner_model import FittedCorners
+from .corner_reference import PinnacleCorners
+from .corner_screen import CornerDesk, CornerGame
 from .formations import EspnFormations, FormationAnalyzer
 from .markets import MarketBook
 from .model import FittedModel, PoissonModel, Probabilities
@@ -45,6 +48,7 @@ class LeagueScan:
     results: list[MatchResult]
     warnings: list[str]
     high: list[ValueBet] = field(default_factory=list)
+    corners: list[CornerGame] = field(default_factory=list)
 
 
 class DailyAnalysis:
@@ -54,13 +58,17 @@ class DailyAnalysis:
                  matcher: TeamMatcher, model: PoissonModel, finder: ValueFinder, news: NewsSearch,
                  analyst: BetAnalyst, notifier: Notifier, store: StateStore, scores: EspnScores | None = None,
                  performance: PerformanceAnalyst | None = None, formations: EspnFormations | None = None,
-                 reference: PinnacleOdds | None = None, boosts: list[BoostSource] | None = None) -> None:
+                 reference: PinnacleOdds | None = None, boosts: list[BoostSource] | None = None,
+                 corner_reference: PinnacleCorners | None = None) -> None:
         """Liga as peças (ver main.py).
 
         `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo); `boosts` são as fontes de odds
-        aumentadas das casas (ver boosts.py).
+        aumentadas das casas (ver boosts.py); `corner_reference` dá o preço de cantos da Pinnacle para os jogos
+        escolhidos (ver corner_screen.py; sem ela, os cantos ficam só como informação).
         """
         self.reference = reference
+        self.corner_reference = corner_reference
+        self.corners = CornerDesk(settings, corner_reference) if settings.corners_enabled else None
         self.boosts = boosts or []
         self.formations = formations
         self.scores = scores
@@ -182,6 +190,7 @@ class DailyAnalysis:
             espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
             self.history.settle_live(self.scores, espn, now)
         candidates, fillers, analysed, warnings, all_results, high = [], [], 0, [], [], []
+        corner_games: list[CornerGame] = []
         for league in self.settings.leagues:
             scan = self._scan(league, window, today)
             high += scan.high
@@ -190,8 +199,9 @@ class DailyAnalysis:
             analysed += scan.analysed
             warnings += scan.warnings
             all_results += scan.results
-        if self.reference and (left := self.reference.remaining) is not None \
-                and left < self.settings.odds_api_low_credits:
+            corner_games += scan.corners
+        candidates, fillers, high = self._corner_bets(corner_games, candidates, fillers, high, warnings)
+        if (left := self._credits()) is not None and left < self.settings.odds_api_low_credits:
             warnings.append(f"The Odds API: restam {left} créditos este mês (cada relatório gasta 2 por liga com "
                             "jogos)")
         settled = self.history.settle(all_results)
@@ -239,6 +249,8 @@ class DailyAnalysis:
         season = [r for r in results if season_code(r.day) == current]
         patterns, schedule = PatternAnalyzer(season, results), ScheduleAnalyzer(season, fitted)
         tactics = self._tactics(league, fitted)
+        corner_fit = self.corners.fit(results, today) if self.corners else None
+        corner_games: dict[tuple[str, str], CornerGame] = {}
         events, warnings = self._events(league, window)
         lines = self._reference_lines(league, window, warnings) if events else []  # sem jogos, não gasta créditos
         names = self._names(league, events, lines, fitted)
@@ -270,6 +282,9 @@ class DailyAnalysis:
                 continue  # um boost só conta com o preço justo da Pinnacle
             reference, books = references[key], self._books(event)
             context = self._context(patterns, schedule, tactics, home, away)
+            prediction, books = self._add_corners(corner_fit, league, event, home, away, prediction, reference, books,
+                                                  context, self._match_line(lines, names, home, away, event.kickoff),
+                                                  corner_games)
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
                                                        books, reference)) is not None:
                 self._keep(high, key, likely, context)
@@ -287,7 +302,65 @@ class DailyAnalysis:
             for key, bet in pool.items():
                 bet.alternatives = self._alternatives(bet, offers.get(key, []))
         extra = [b for key, b in fillers.items() if key not in best]
-        return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()))
+        return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()),
+                          list(corner_games.values()))
+
+    def _add_corners(self, fitted: FittedCorners | None, league: League, event: OddsEvent, home: str, away: str,
+                     prediction: Probabilities, reference: Probabilities | None, books: list[MarketBook],
+                     context: dict, sharp: SharpLine | None,
+                     games: dict[tuple[str, str], CornerGame]) -> tuple[Probabilities, list[MarketBook]]:
+        """Cantos do jogo (ver corner_screen.py): junta a previsão de cantos às probabilidades e os livros de cantos
+        da casa aos outros mercados, põe context["corners"] e guarda o jogo para a escolha da Pinnacle.
+
+        Sem modelo de cantos (desligado, ou liga sem jogos com cantos e odds de fecho) ou numa cópia com boost, não
+        muda nada. Sem o preço de cantos da Pinnacle as seleções de cantos não passam a apostas (ver value.py).
+        """
+        if self.corners is None or fitted is None or event.boosted:
+            return prediction, books
+        corner_books = [book for bookmaker in self.bookmakers for book in bookmaker.corner_markets(event)]
+        game = self.corners.prepare(fitted, league, event, home, away, prediction, reference, corner_books, context,
+                                    sharp.event_id if sharp else None, games.get((home, away)))
+        games[(home, away)] = game
+        context["corners"] = game.info
+        return game.prediction, books + corner_books
+
+    def _corner_bets(self, games: list[CornerGame], candidates: list[ValueBet], fillers: list[ValueBet],
+                     high: list[ValueBet],
+                     warnings: list[str]) -> tuple[list[ValueBet], list[ValueBet], list[ValueBet]]:
+        """Pede os cantos da Pinnacle para os jogos escolhidos da execução e volta a avaliar esses jogos.
+
+        A melhor aposta de cada jogo com o preço de cantos (de qualquer mercado) fica no lugar da que havia se tiver
+        mais valor (uma aposta por jogo); um jogo que passa a ter aposta de valor deixa de ter a de complemento.
+        """
+        if self.corners is None:
+            return candidates, fillers, high
+        for game, reference in self.corners.price(games, self._credits, warnings):
+            league, args = game.league, (game.event, game.home, game.away, game.prediction)
+            candidates = self._merge(candidates, self.finder.best_bet(
+                league.name, league.code, *args, False, game.books, reference), game.context)
+            fillers = self._merge(fillers, self.finder.best_bet(
+                league.name, league.code, *args, True, game.books, reference), game.context)
+            high = self._merge(high, self.finder.high_probability(
+                league.name, league.code, *args, game.books, reference), game.context)
+        taken = {(b.league_code, b.home, b.away) for b in candidates}
+        return candidates, [b for b in fillers if (b.league_code, b.home, b.away) not in taken], high
+
+    @staticmethod
+    def _merge(pool: list[ValueBet], bet: ValueBet | None, context: dict) -> list[ValueBet]:
+        """A aposta entra no lugar da do mesmo jogo, se tiver mais valor (ou se o jogo não tinha nenhuma)."""
+        if bet is None:
+            return pool
+        key = (bet.league_code, bet.home, bet.away)
+        if any((b.league_code, b.home, b.away) == key and b.edge >= bet.edge for b in pool):
+            return pool
+        bet.context = context
+        return [b for b in pool if (b.league_code, b.home, b.away) != key] + [bet]
+
+    def _credits(self) -> int | None:
+        """Créditos da The Odds API que restam: o valor mais baixo conhecido nesta execução (None se nenhum)."""
+        known = [source.remaining for source in (self.reference, self.corner_reference)
+                 if source is not None and source.remaining is not None]
+        return min(known, default=None)
 
     def _names(self, league: League, events: list[OddsEvent], lines: list[SharpLine],
                fitted: FittedModel) -> dict[str, str]:

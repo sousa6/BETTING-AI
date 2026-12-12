@@ -13,6 +13,7 @@ from .analyst import BetAnalyst, PerformanceAnalyst
 from .bookmakers import Betano, Betclic, Bookmaker, FallbackBookmaker, TheOddsApi
 from .boosts import BetanoBoosts, BetclicBoosts
 from .config import load_settings
+from .corner_reference import PinnacleCorners
 from .formations import EspnFormations, FormationStore
 from .http import make_session
 from .llm import LLMClient
@@ -81,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         bookmakers=bookmakers,
         reference=PinnacleOdds(session, settings.odds_api_key, settings.odds_cache_path)
         if settings.odds_api_key else None,
+        corner_reference=PinnacleCorners(session, settings.odds_api_key, settings.odds_cache_path)
+        if settings.odds_api_key and settings.corners_enabled else None,
         boosts=boosts,
         matcher=TeamMatcher(store.team_names, llm),
         model=PoissonModel(m.half_life_days, m.xg_weight, m.prior_matches, m.rho),

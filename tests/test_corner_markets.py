@@ -8,6 +8,7 @@ import json
 import logging
 import struct
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -233,15 +234,22 @@ def betclic_event(match_id="1301520676040704", home="SL Benfica", away="SC Braga
 
 
 def test_corner_markets_asks_once_per_game_and_waits_between_calls():
-    clock = Clock()
-    session = FakeSession(FakeStream(), FakeStream(), FakeStream())
+    clock, sent = Clock(), []
+
+    class TimedSession(FakeSession):
+        def post(self, *args, **kwargs):
+            sent.append(clock.now)
+            return super().post(*args, **kwargs)
+
+    session = TimedSession(FakeStream(), FakeStream(), FakeStream())
     betclic = Betclic(session, sleep=clock.sleep, clock=clock)
     first = betclic.corner_markets(betclic_event())
     assert {b.market for b in first} >= {"corners_total", "corners_1x2"}
     assert betclic.corner_markets(betclic_event()) is first  # o mesmo jogo: sem novo pedido
     betclic.corner_markets(betclic_event("2"))
     betclic.corner_markets(betclic_event("3"))
-    assert len(session.posts) == 3 and len(clock.sleeps) == 2 and all(s > 2.0 for s in clock.sleeps)
+    assert len(session.posts) == 3 and len(clock.sleeps) == 2
+    assert all(later - earlier >= 2.5 for earlier, later in pairwise(sent))  # 2,5 s entre pedidos
     url, data, headers, stream = session.posts[0]
     assert url == grpcweb.URL and data == grpcweb.encode_get_match_request(1301520676040704) and stream
     assert headers["X-Grpc-Web"] == "1" and "Cookie" not in headers
@@ -283,3 +291,17 @@ def test_fallback_asks_the_source_of_the_game():
     chain = FallbackBookmaker([Betclic(session, sleep=lambda s: None), TheOddsApi(None, "k", {})])
     assert chain.corner_markets(betclic_event())
     assert chain.corner_markets(betclic_event(bookmaker="Betclic FR")) == []  # The Odds API: sem cantos
+
+
+def test_corner_markets_gives_up_on_a_stream_that_never_completes():
+    class Clock:
+        def __init__(self):
+            self.now = 0.0
+
+        def __call__(self):
+            self.now += 3.0  # cada leitura do relógio passa 3 s
+            return self.now
+
+    slow = FakeStream(body=b"\x00\x00\x00\x10\x00" + b"x" * 3000, chunk=10)  # trama de dados que nunca acaba
+    assert Betclic(FakeSession(slow), sleep=lambda s: None, clock=Clock()).corner_markets(betclic_event()) == []
+    assert slow.closed and slow.read < 200

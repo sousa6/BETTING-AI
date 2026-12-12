@@ -95,6 +95,7 @@ class Betclic(Bookmaker):
     _STATE = re.compile(r'<script id="ng-state" type="application/json">(.*?)</script>', re.S)
     CORNER_DELAY = 2.5          # segundos, no mínimo, entre pedidos de cantos
     CORNER_MAX_BYTES = 5_000_000
+    CORNER_MAX_SECONDS = 20.0   # tempo máximo a ler o stream de um jogo
     REFUSED = (401, 403, 429)   # recusas: não se volta a pedir cantos nesta execução
 
     def __init__(self, session: requests.Session, sleep: Callable[[float], None] = time.sleep,
@@ -148,12 +149,16 @@ class Betclic(Bookmaker):
         return self._corners[match_id]
 
     def _fetch_corners(self, match_id: str, event: OddsEvent) -> list[MarketBook]:
-        """Pede a categoria "Estatísticas" do jogo e lê os cantos; fecha o stream na primeira trama de dados."""
+        """Pede a categoria "Estatísticas" do jogo e lê os cantos.
+
+        Fecha o stream na primeira trama de dados completa (o resto são notificações), ou ao fim de
+        CORNER_MAX_BYTES ou CORNER_MAX_SECONDS.
+        """
         if self._last_corner_call is not None:
             wait = self.CORNER_DELAY - (self.clock() - self._last_corner_call)
             if wait > 0:
                 self.sleep(wait)
-        self._last_corner_call = self.clock()
+        start = self._last_corner_call = self.clock()
         body = b""
         try:
             response = self.session.post(grpcweb.URL, data=grpcweb.encode_get_match_request(int(match_id)),
@@ -166,7 +171,8 @@ class Betclic(Bookmaker):
                     return []
                 for chunk in response.iter_content(chunk_size=None):
                     body += chunk
-                    if grpcweb.first_data_frame_complete(body) or len(body) > self.CORNER_MAX_BYTES:
+                    if grpcweb.first_data_frame_complete(body) or len(body) > self.CORNER_MAX_BYTES \
+                            or self.clock() - start > self.CORNER_MAX_SECONDS:
                         break
             finally:
                 response.close()

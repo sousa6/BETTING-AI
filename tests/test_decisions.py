@@ -209,10 +209,10 @@ def reviewed_bet() -> ValueBet:
 def test_report_with_bankroll():
     report = DayReport(date(2026, 12, 11), [reviewed_bet()], 12, 3, avoided=["X – Y (Empate): lesões"])
     text = plain("\n".join(ReportBuilder(bankroll=200).build(report)))
-    assert "🎯 Apostas do dia · 11/12/2026" in text and "1 aposta · total 1,8% da banca (3,50 €)" in text
+    assert "🎯 Apostas do dia · 11/12/2026" in text and "Ordem do dia: 1 aposta · total 1,75% da banca (3,50 €)" in text
     assert "12 jogos analisados nas próximas 24 h" in text
     assert "1️⃣ A – FC Porto" in text and "🏆 Liga · hoje às 19:05" in text  # 19:05 UTC = Lisboa no inverno
-    assert "🎯 Vitória A · odd 2,00" in text and "💰 Stake: 1,8% da banca (3,50 €)" in text
+    assert "🎯 Vitória A · odd 2,00" in text and "💰 Stake: 1,75% da banca (3,50 €)" in text
     assert "📈 Hipótese de ganhar 54% · valor esperado +8,1%" in text
     assert "💡 Porquê: Forma muito superior." in text and "⚠️ Dérbi" in text
     assert "📊 Forma: A 🟢🟢🟡🟢🟢🟢 · FC Porto 🔴🟡🟢🔴🔴🟡" in text
@@ -225,7 +225,7 @@ def test_report_without_bets_and_without_bankroll():
     report = DayReport(date(2026, 12, 11), [], 20, 0, skipped=["La Liga: odds indisponíveis (Betclic)"],
                        recent=Performance(4, 3, 0.08, 0.02, 1), overall=Performance(4, 3, 0.08, 0.02, 1))
     text = plain("\n".join(ReportBuilder().build(report)))
-    assert "Nenhum jogo das próximas horas cumpre os critérios" in text and "total" not in text
+    assert "Ordem do dia: não apostar (0% da banca). Nenhum jogo cumpre os critérios" in text and "total" not in text
     assert "📒 Últimos 30 dias: 3 de 4 ganhas · +2,0%" in text and "€" not in text
     assert "La Liga: odds indisponíveis (Betclic)" in text
 
@@ -252,8 +252,16 @@ def test_report_escapes_html_from_names_and_the_llm():
 
 
 def test_report_says_when_there_were_no_odds_at_all():
-    text = "\n".join(ReportBuilder().build(DayReport(date(2026, 12, 11), [], 0, 0)))
+    report = DayReport(date(2026, 12, 11), [], 0, 0, skipped=["Serie A: odds indisponíveis (Betano)"])
+    text = "\n".join(ReportBuilder().build(report))
     assert "Não foi possível obter odds de nenhum jogo hoje" in text
+
+
+@pytest.mark.parametrize(("whole_day", "when"), [(True, "a 16/12"), (False, "nas próximas 24 h")])
+def test_report_says_when_the_leagues_do_not_play_instead_of_blaming_the_odds(whole_day, when):
+    """As casas responderam sem jogos no período (ex.: terça a quinta, paragem de inverno): não é uma falha."""
+    text = plain("\n".join(ReportBuilder().build(DayReport(date(2026, 12, 16), [], 0, 0, whole_day=whole_day))))
+    assert f"Não há jogos das ligas seguidas {when}" in text and "Não foi possível obter odds" not in text
 
 
 def test_long_reports_are_split_between_bets():

@@ -116,14 +116,37 @@ class DailyAnalysis:
         self._collect_formations(today, persist)
         hour, minute = (int(x) for x in self.settings.evening_report_time.split(":"))
         evening = (local.hour, local.minute) >= (hour, minute)
+        caught_up = self._catch_up_evening(now, today, persist) if mode is None and not evening else False
         if day is not None:
-            return self._morning(now, local, force, persist, day)
+            return self._morning(now, local, force, persist, day) or caught_up
         if mode == "evening" or (mode is None and evening):
             return self._evening(now, today, force, persist)
         if mode is None and not morning:
             log.info("Relatório da manhã automático desligado (--no-morning): corre à mão")
+            return caught_up
+        return self._morning(now, local, force, persist) or caught_up
+
+    def _catch_up_evening(self, now: datetime, today: date, persist: bool) -> bool:
+        """Envia o balanço de ontem se nenhuma execução o enviou (ex.: o cron da noite atrasou ou não correu).
+
+        O agendamento do GitHub atrasa ou salta corridas e o cron externo pode acordar o bot só de manhã: sem isto,
+        um balanço falhado nunca mais saía e as apostas ficavam por liquidar no relatório. Só envia se ontem houve
+        relatório ou jogos com apostas (as mesmas regras de `_evening`), e uma vez por dia.
+
+        Args:
+            now: Momento atual (UTC, com fuso).
+            today: Dia de hoje (hora local).
+            persist: Grava o estado.
+
+        Returns:
+            True se foi enviado o balanço de ontem.
+        """
+        yesterday = today - timedelta(days=1)
+        last = self.store.meta.get("last_evening")
+        if last is not None and last >= yesterday.isoformat():
             return False
-        return self._morning(now, local, force, persist)
+        log.info("Balanço de %s não enviado: a verificar se há o que enviar", yesterday)
+        return self._evening(now, yesterday, False, persist)
 
     def _evening(self, now: datetime, today: date, force: bool, persist: bool) -> bool:
         """Liquida pelo placar as apostas dos jogos de hoje e envia a performance.
@@ -245,6 +268,7 @@ class DailyAnalysis:
         avoided += extra_avoided
         high_list = self._high_list(high, bets, now)
         plan, multiple = self._strategy(bets, high_list, sum(p["stake"] for p in same_day))
+        self._apply_plan(bets, plan)
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
@@ -260,6 +284,23 @@ class DailyAnalysis:
         if persist:
             self.store.save()
         return sent
+
+    @staticmethod
+    def _apply_plan(bets: list[ValueBet], plan: Plan) -> None:
+        """Uma só ordem do dia: a stake de cada aposta passa a ser a do plano, arredondada a 0,01% da banca.
+
+        O plano pode reduzir a metade a stake de apostas de valor; sem isto, a lista, a estratégia e o registo
+        mostravam números diferentes para a mesma aposta, e a avaliação não sabia qual foi a instrução. As
+        múltiplas (strategy.max_legs ≥ 2) não são apostas da lista e ficam só no plano.
+
+        Args:
+            bets: Apostas da lista (alteradas no lugar).
+            plan: Plano do dia (strategy.DayPlanner), com as stakes finais das simples.
+        """
+        final = {b.legs[0].key: b.stake for b in plan.bets if len(b.legs) == 1}
+        for bet in bets:
+            key = f"{bet.league_code}|{bet.home}|{bet.away}|{bet.market}|{bet.selection}"
+            bet.stake = round(final.get(key, bet.stake), 4)
 
     def _strategy(self, bets: list[ValueBet], high: list[ValueBet], already_stake: float) -> tuple[Plan, Bet | None]:
         """Plano do dia (as apostas com stake da lista) e a múltipla mais provável, para comparar.

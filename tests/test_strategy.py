@@ -179,7 +179,7 @@ def test_section_of_a_value_day_shows_bets_stakes_chance_value_and_cases():
     assert "🧠 Estratégia do dia" in shown and "As apostas da lista: 2 simples" in shown
     assert f"<b>Probabilidade de terminar o dia com lucro: {round(100 * plan.p_profit)}%</b>" in text
     assert "Pior caso: −1,50 € (perdem todas: 30%)" in shown and "Melhor caso: +2,15 € (ganham todas: 20%)" in shown
-    assert "odd 2,22 na Betano · aposta 0,90 € (0,9%)" in shown
+    assert "odd 2,22 na Betano · aposta 0,90% da banca (0,90 €)" in shown
     assert "Lucro esperado: +0,16 € (+10,6% do apostado)" in shown
     assert "Em simples" in shown and "dupla mais provável" in shown
 
@@ -187,7 +187,7 @@ def test_section_of_a_value_day_shows_bets_stakes_chance_value_and_cases():
 def test_section_says_when_a_stake_was_halved_and_what_it_costs():
     legs = [leg("Boost", 0.58, 2.10, 0.03), leg("HSV", 0.4841, 2.22, 0.015)]
     shown = plain(StrategySection(100).render(plan_day(legs, 100)))
-    assert "aposta 1,50 € (1,5%) (na lista 3,0%)" in shown
+    assert "aposta 1,50% da banca (1,50 €) (reduzida de 3,00%)" in shown
     assert "Stake reduzida a metade em Vitória Boost" in shown and "lucro esperado de +" in shown
 
 

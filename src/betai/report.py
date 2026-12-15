@@ -34,8 +34,8 @@ KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7�
 FORM_DOTS = {"V": "🟢", "E": "🟡", "D": "🔴"}
 RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
 HIGH_HEADER = ("📋 <b>Alta probabilidade</b> (hipótese ≥ 60%, odd ≥ 1,45)\n"
-               "<i>Sem stake recomendada: ganham mais vezes, mas com valor esperado negativo perdem dinheiro "
-               "a longo prazo. Decides tu.</i>")
+               "<i>Não apostar: só para comparação (registadas com 1 € fictício). Ganham mais vezes, mas com "
+               "valor esperado negativo perdem dinheiro a longo prazo.</i>")
 __all__ = ["SEPARATOR", "TELEGRAM_LIMIT", "DayReport", "EveningReport", "ReportBuilder", "form_dots", "plain"]
 
 
@@ -242,13 +242,13 @@ class ReportBuilder:
             self.where(bet),
         ]
         if self.staked(bet):
-            lines.append(f"💰 Stake: <b>{_pct(bet.stake)}</b> da banca"
+            lines.append(f"💰 Stake: <b>{_pct(bet.stake, 2)}</b> da banca"
                          + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""))
         lines.append(f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}")
         lines.append(self.fair_line(bet))
         if bet.filler:
             lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>" if self.staked(bet)
-                         else "🔸 <i>Complemento sem stake: sem o valor mínimo, decides tu</i>")
+                         else "🔸 <i>Complemento sem stake: sem o valor mínimo, não apostar</i>")
         elif bet.verdict == "caution":
             lines.append("🟠 <i>Com dúvidas (ver riscos)</i>" if bet.high
                          else "🟠 <i>Com dúvidas: stake reduzida a metade</i>")
@@ -359,12 +359,12 @@ class ReportBuilder:
         return f"{escape(name)}: {parts} → {value} pts {side} do esperado"
 
     def summary_line(self, number: int, bet: ValueBet, day: date, icon: str | None = None) -> str:
-        """Linha do resumo: "1️⃣ A – B · hoje às 19:30" e "Vitória A · odd 2,22 · 💰 0,8%"."""
+        """Linha do resumo: "1️⃣ A – B · hoje às 19:30" e "Vitória A · odd 2,22 na Betano · 💰 0,77%"."""
         icon = icon or (KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}.")
         line = (f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b> · {self.when(bet, day)}\n"
                 f"      {escape(bet.selection_label)} · odd {_odds(bet.odds)}")
         if self.staked(bet):
-            line += f" · 💰 {_pct(bet.stake)}"
+            line += f" na {escape(bet.event.bookmaker)} · 💰 <b>{_pct(bet.stake, 2)}</b>"
         return line + (" 🔸" if bet.filler else " 🟠" if bet.verdict == "caution" else "")
 
     def summary(self, report: DayReport) -> str:
@@ -379,18 +379,26 @@ class ReportBuilder:
         if staked:
             count = len(staked)
             euros = f" ({_eur(total * self.bankroll)})" if self.bankroll else ""
-            line = f"{count} aposta{'s' if count != 1 else ''} · total {_pct(total)} da banca{euros}"
-            head.append(line + (f" · {unstaked} complemento{'s' if unstaked != 1 else ''} sem stake"
+            line = (f"📋 <b>Ordem do dia: {count} aposta{'s' if count != 1 else ''} · total {_pct(total, 2)} da "
+                    f"banca</b>{euros}")
+            head.append(line + (f" · {unstaked} complemento{'s' if unstaked != 1 else ''} sem stake (não apostar)"
                                 if unstaked else ""))
         elif report.bets:
-            head.append(f"Sem apostas com valor: {len(report.bets)} complemento{'s' if len(report.bets) != 1 else ''}"
-                        " sem stake.")
+            head.append(f"📋 <b>Ordem do dia: não apostar (0% da banca).</b> Sem apostas com valor: "
+                        f"{len(report.bets)} complemento{'s' if len(report.bets) != 1 else ''} sem stake.")
         elif report.already:
-            head.append(f"Sem apostas novas com valor: as {report.already} deste dia já foram enviadas.")
-        elif not report.matches_analysed:
-            head.append("❌ Não foi possível obter odds de nenhum jogo hoje: sem apostas (ver avisos no fim).")
+            head.append(f"📋 <b>Ordem do dia: nada de novo.</b> Mantêm-se as {report.already} apostas já enviadas "
+                        "para este dia.")
+        elif not report.matches_analysed and any("odds indisponíveis" in w for w in report.skipped):
+            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> ❌ Não foi possível obter odds de "
+                        "nenhum jogo hoje (ver avisos no fim).")
+        elif not report.matches_analysed:  # as casas responderam, mas as ligas seguidas não jogam neste período
+            when = f"a {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
+            head.append(f"📋 <b>Ordem do dia: não apostar (0% da banca).</b> Não há jogos das ligas seguidas "
+                        f"{when}.")
         else:
-            head.append("Nenhum jogo das próximas horas cumpre os critérios mínimos: hoje não há apostas.")
+            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Nenhum jogo cumpre os critérios "
+                        "mínimos.")
         scope = f"de {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
         head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
         if report.corners:
@@ -398,8 +406,11 @@ class ReportBuilder:
         parts = ["\n".join(head)]
         if report.bets:
             parts.append("\n".join(self.summary_line(i, b, issued) for i, b in enumerate(report.bets)))
+            if staked:
+                parts.append("<i>Aposta exatamente estas stakes (% da banca), na casa e à odd indicadas ou "
+                             "melhor. Nada mais: o resto do relatório é explicação.</i>")
         if report.high:
-            parts.append("📋 <b>Alta probabilidade</b> (sem stake)\n"
+            parts.append("📋 <b>Alta probabilidade</b> (não apostar: só para comparação)\n"
                          + "\n".join(self.summary_line(i, b, issued, "▫️") for i, b in enumerate(report.high)))
         if report.bets or report.high:
             later = "O porquê de cada aposta e a estratégia do dia seguem" if report.strategy \

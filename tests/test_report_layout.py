@@ -55,7 +55,8 @@ def test_report_sends_summary_then_one_message_per_bet_then_the_list_and_the_str
     messages = ReportBuilder(bankroll=100).build(report)
     assert all(TelegramHtml.visible_length(m) <= TELEGRAM_LIMIT and TelegramHtml.balanced(m) for m in messages)
     summary = plain(messages[0])
-    assert "10 apostas" in summary and "1️⃣ Casa 0 – B · hoje às 19:05" in summary and "💰 0,8%" in summary
+    assert "Ordem do dia: 10 apostas" in summary and "1️⃣ Casa 0 – B · hoje às 19:05" in summary
+    assert "💰 0,77%" in summary and "Aposta exatamente estas stakes" in summary
     assert "💡" not in summary and "a estratégia do dia seguem nas próximas mensagens" in summary
     assert all(plain(m).count("💡 Porquê") == 1 for m in messages[1:11])
     assert "Alta probabilidade" in plain(messages[11])
@@ -69,7 +70,7 @@ def test_bet_with_sections_shows_the_lead_bold_conclusions_and_form_dots():
     b.risks = ["Dérbi"]
     html = ReportBuilder(bankroll=100).bet_block(0, b, NOW.date())
     assert "💡 <b>Porquê</b>\n<b>Resumo.</b>\n\n💶 <i>Preço</i>\n<b>Há valor.</b>\n• 48%" in html
-    assert "💰 Stake: <b>0,8%</b> da banca (0,77 €)" in html and "⚠️ Dérbi" in html
+    assert "💰 Stake: <b>0,77%</b> da banca (0,77 €)" in html and "⚠️ Dérbi" in html
     assert "📊 Forma: A &amp; Filhos 🟢🟢🟡🔴🟢🟢" in html and TelegramHtml.balanced(html)
     assert "aposta só a <b>2,11</b> ou mais" in html  # a odd mínima continua
 
@@ -100,7 +101,7 @@ def test_a_day_without_bets_fits_in_one_message_with_the_strategy_and_the_footer
     messages = ReportBuilder(bankroll=100).build(report)
     assert len(messages) == 1
     text = plain(messages[0])
-    assert "hoje não há apostas" in text and "Hoje a melhor estratégia é não apostar" in text
+    assert "Ordem do dia: não apostar (0% da banca)" in text and "Hoje a melhor estratégia é não apostar" in text
     assert text.index("não apostar") < text.index("Aposta só o que podes perder")
 
 
@@ -109,6 +110,6 @@ def test_fillers_without_stake_are_listed_like_the_high_probability_list():
     value = bet(home="V")
     report = DayReport(date(2026, 12, 11), [value, filler], 20, 2)
     text = plain("\n".join(ReportBuilder(bankroll=100).build(report)))
-    assert "1 aposta · total 0,8% da banca (0,77 €) · 1 complemento sem stake" in text
+    assert "Ordem do dia: 1 aposta · total 0,77% da banca (0,77 €) · 1 complemento sem stake (não apostar)" in text
     assert "Vitória C · odd 2,22 🔸" in text and text.count("💰 Stake") == 1
-    assert "Complemento sem stake: sem o valor mínimo, decides tu" in text
+    assert "Complemento sem stake: sem o valor mínimo, não apostar" in text

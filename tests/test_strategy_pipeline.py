@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import timedelta
 
 import pytest
@@ -58,7 +59,30 @@ def test_a_value_day_plays_the_listed_value_bets_and_shows_the_chance_of_profit(
     assert sorted(leg["home"] for b in plan["bets"] for leg in b["legs"]) == ["Braga", "Porto"]
     listed = {p["home"]: p["stake"] for p in store.picks}
     assert all(b["stake"] <= listed[b["legs"][0]["home"]] + 1e-9 for b in plan["bets"])  # nunca acima da lista
+    # uma só ordem do dia: a stake registada de cada aposta é a do plano
+    assert all(abs(b["stake"] - listed[b["legs"][0]["home"]]) < 1e-9 for b in plan["bets"])
     assert "estratégia do dia seguem nas próximas mensagens" in plain(messages[0])
+
+
+@pytest.mark.parametrize("halved", ["Porto", "Braga"])
+def test_a_stake_reduced_by_the_plan_is_the_one_listed_recorded_and_planned(tmp_path, monkeypatch, halved):
+    """O plano reduz uma stake a metade: a lista, o registo e o plano dizem todos o mesmo número (2 casas)."""
+    daily, notifier, store = day_analysis(tmp_path, VALUE, StakeSettings(min_picks=0))
+    original = daily._strategy
+
+    def halve(bets, high, already):
+        plan, multiple = original(bets, high, already)
+        bets_ = [b.with_stake(b.stake / 2) if b.legs[0].pick["home"] == halved else b for b in plan.bets]
+        return dataclasses.replace(plan, bets=bets_), multiple
+
+    monkeypatch.setattr(daily, "_strategy", halve)
+    assert daily.run(NOW) is True
+    planned = {b["legs"][0]["home"]: b["stake"] for b in store.plans[0]["bets"]}
+    recorded = {p["home"]: p["stake"] for p in store.picks}
+    assert recorded == planned and recorded[halved] < max(recorded.values())
+    summary = plain(notifier.sent[0][0])
+    shown = f"{100 * recorded[halved]:.2f}%".replace(".", ",")
+    assert f"💰 {shown}" in summary and "Ordem do dia: 2 apostas" in summary
 
 
 def test_a_day_without_value_or_minimum_says_not_to_bet(tmp_path):

@@ -78,9 +78,20 @@ com valor, a de maior valor esperado de cada jogo), com o "Porquê" e o valor es
 margem da casa faz com que quase todas tenham valor esperado negativo (ganham mais vezes, mas perdem dinheiro a longo
 prazo). À noite aparecem à parte, com o resultado de 1 € em cada, e não entram nos totais das apostas com valor.
 
+### Ordem do dia: uma só instrução, em % da banca
+Cada relatório diz exatamente o que apostar, para o histórico servir de avaliação: as apostas com stake, cada uma
+em % da banca com 2 casas (a mesma em todo o relatório), na casa e à odd indicadas ou melhor; tudo o resto (a lista
+"alta probabilidade", complementos sem stake) é **não apostar**, e um dia sem apostas diz "não apostar (0% da
+banca)". Quando a estratégia do dia reduz uma stake a metade, a lista já mostra a stake reduzida. O que fica em
+`state/state.json` é essa instrução: `picks` (cada aposta com a stake, a odd, a probabilidade, o valor, a hora em
+que saiu e, depois, o resultado e o CLV) e `plans` (o dia inteiro, também os dias de não apostar). A avaliação
+assume que a ordem foi seguida tal e qual.
+
 ### O relatório no Telegram
 Sai em várias mensagens (1 s entre elas; só a primeira faz som):
-1. **Resumo**: uma linha por aposta (jogo, hora, seleção, odd, stake) e a lista "alta probabilidade".
+1. **Resumo**: a **ordem do dia** («📋 Ordem do dia: 3 apostas · total 1,77% da banca», ou «não apostar (0% da
+   banca)»), uma linha por aposta (jogo, hora, seleção, odd, stake em % da banca com 2 casas) e a lista "alta
+   probabilidade" (não apostar: só para comparação).
 2. **Uma mensagem por aposta**: o essencial em destaque (jogo, aposta, odd, casa, stake, hipótese, odd justa e odd
    mínima, forma) e o **Porquê** detalhado, por secções: 💶 preço, 📊 forma e adversários, padrões do mercado da
    aposta (casa/fora, golos, margem de vitória, primeira parte ou cantos), 🤝 confrontos diretos, 🧩 tática, 🔋
@@ -117,8 +128,8 @@ lucro**, o lucro esperado, o pior e o melhor caso. Nunca contradiz a lista. O pl
 Os complementos entram no plano com a sua stake, e a secção diz com franqueza que têm valor esperado negativo (no
 backtest perdem ~3% do apostado): só cumprem o mínimo de 3 apostas. Com `stake.fillers_staked: false` aparecem sem
 stake (como a lista "alta probabilidade"), ficam fora do plano e dos totais. Num dia sem apostas com stake, a
-estratégia é **não apostar**, com a aposta opcional "menos má" (a mais provável de menor custo, 0,5%) para quem quer
-mesmo apostar. O plano fica em `state/state.json` e à noite é liquidado pelas apostas (uma múltipla só ganha se todas
+estratégia é **não apostar** (a aposta opcional "menos má" só aparece com `strategy.fun_stake` > 0; desligada desde
+15/12/2026, para a ordem do dia ser uma só). O plano fica em `state/state.json` e à noite é liquidado pelas apostas (uma múltipla só ganha se todas
 as pernas ganharem): o balanço mostra o resultado, a probabilidade prevista e o acumulado de 30 dias (dias com
 lucro contra os previstos).
 
@@ -178,7 +189,8 @@ principal de cada mercado com a odd justa (da Pinnacle se houver, senão do mode
 fonte (`pinnacle` ou `corners_model`) e uma frase pronta (`label`).
 
 ### Correr à mão
-O relatório das apostas corre à mão no computador (no GitHub só sai o balanço da noite):
+O GitHub envia o relatório das próximas 24 h de manhã (só 1X2, pela The Odds API); à mão no computador há os
+mercados da página de cada jogo:
 `PYTHONPATH=src .venv/bin/python -m betai.main --day tomorrow` analisa os jogos de amanhã e envia para o bot
 (`--dry-run` só mostra; `--morning` faz o das próximas 24 h). Os mercados da página de cada jogo só se leem fora do GitHub (a Betclic recusa os
 servidores do GitHub; lá só há o 1X2 da The Odds API). Um jogo já sugerido não volta a entrar, e as apostas já
@@ -267,8 +279,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   noite).
 - **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
   sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
-  pequena (`filler_stake`). Contam no histórico como as outras. Com `fillers_staked: false` aparecem sem stake e
-  ficam fora dos totais e da estratégia do dia.
+  pequena (`filler_stake`). Contam no histórico como as outras, à parte nos totais (com valor / complementos), para
+  avaliar o custo. Com `fillers_staked: false` aparecem sem stake e ficam fora dos totais e da estratégia do dia.
 - **Betano**: odds 1X2 lidas da página de cada liga (`betano_path` no `config.yaml`; as páginas de desporto estão
   abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
   contornar a recusa. Os outros mercados da Betano ainda não entram.
@@ -300,10 +312,12 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 
 ### 3. Acordar o GitHub (cron-job.org)
 O `schedule` do GitHub atrasa ou salta corridas, por isso fica só como rede de segurança (22:40 e 23:40 UTC). No
-GitHub só sai a performance da noite, na primeira execução a partir das 23:30 (`evening_report_time`); o relatório
-das apostas corre à mão no computador (ver «Correr à mão»), e as execuções automáticas de manhã terminam logo
-(`--no-morning`), sem gastar créditos. Para pedir o relatório no GitHub na mesma: *Actions → Run workflow* com
-`mode` morning ou tomorrow. Basta **uma** execução por dia (23:35).
+GitHub sai o relatório das apostas na primeira execução a partir das 09:00 (`report_hour`; ~3 créditos da The Odds
+API por liga com jogos) e a performance da noite na primeira a partir das 23:30 (`evening_report_time`). O
+`--no-morning` desliga o relatório automático (volta a ser só à mão, ver «Correr à mão»). Para pedir um relatório
+já: *Actions → Run workflow* com `mode` morning ou tomorrow. Bastam **duas** execuções por dia (09:10 e 23:35). Se a da noite falhar ou atrasar, a primeira
+execução seguinte fora da hora da noite (a do cron de manhã ou o `--day tomorrow` à mão) envia o balanço de ontem
+em atraso, uma vez.
 
 1. **Token do GitHub** (só para este repositório): *Settings (do perfil) → Developer settings →
    Personal access tokens → Fine-grained tokens → Generate new token* → *Only select repositories* → este

@@ -35,8 +35,9 @@ class StrategySection:
         return (sign(fraction) if signed else "") + text
 
     def stake(self, fraction: float) -> str:
-        """Stake em euros e percentagem ("0,77 € (0,8%)") ou só a percentagem da banca."""
-        return f"{eur(fraction * self.bankroll)} ({pct(fraction)})" if self.bankroll else f"{pct(fraction)} da banca"
+        """Stake em percentagem da banca, com 2 casas (a ordem do dia), e em euros ("0,77% da banca (0,77 €)")."""
+        return f"{pct(fraction, 2)} da banca ({eur(fraction * self.bankroll)})" if self.bankroll \
+            else f"{pct(fraction, 2)} da banca"
 
     # ------------------------------------------------------------ manhã
 
@@ -52,7 +53,7 @@ class StrategySection:
             (" 🔸" if any(g.kind == "filler" for g in bet.legs) else "")
         line = f"odd {odds(bet.odds)} na {escape(bet.bookmaker)} · aposta <b>{self.stake(bet.stake)}</b>"
         if bet.listed > 0 and abs(bet.stake - bet.listed) > 1e-9:
-            line += f" <i>(na lista {pct(bet.listed)})</i>"
+            line += f" <i>(reduzida de {pct(bet.listed, 2)})</i>"
         return f"▪️ <b>{kind}: {picks}</b>{tags}\n      {games}\n      {line}"
 
     def numbers(self, plan: Plan) -> str:

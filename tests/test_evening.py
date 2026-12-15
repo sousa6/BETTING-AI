@@ -190,3 +190,36 @@ def test_played_on_uses_the_local_date():
     history = PickHistory([late])
     assert history.played_on(date(2026, 7, 2), "Europe/Lisbon") == [late]
     assert history.played_on(date(2026, 7, 1), "Europe/Lisbon") == []
+
+
+# ---------- balanço em atraso ----------
+
+def test_a_missed_evening_is_sent_by_the_next_morning_run(tmp_path):
+    """O cron da noite não correu: a primeira execução da manhã seguinte envia o balanço de ontem, uma vez."""
+    daily, notifier, _, store = analysis(tmp_path, {})
+    daily.scores = FakeScores({("eng.1", DAY): [score("Arsenal", "Chelsea", 2, 0)]})
+    store.picks.append(pick("Arsenal", "Chelsea", "1"))
+    morning = datetime(2026, 12, 12, 9, 10, tzinfo=UTC)
+    assert daily.run(morning, morning=False) is True
+    assert "Balanço do dia · 11/12/2026" in notifier.sent[-1][0]
+    assert store.meta["last_evening"] == "2026-12-11"
+    assert daily.run(morning + timedelta(hours=1), morning=False) is False and len(notifier.sent) == 1
+
+
+@pytest.mark.parametrize("kwargs", [{"morning": False}, {"day": date(2026, 12, 13)}])
+def test_the_catch_up_also_runs_before_a_manual_or_automatic_report(tmp_path, kwargs):
+    """Qualquer execução fora da hora da noite (automática ou o --day à mão) apanha o balanço que faltou."""
+    daily, notifier, _, store = analysis(tmp_path, {})
+    daily.scores = FakeScores({})
+    store.picks.append(pick("Lyon", "Nice", "X", kickoff=datetime(2026, 12, 11, 15, 0, tzinfo=UTC)))
+    daily.run(datetime(2026, 12, 12, 20, 0, tzinfo=UTC), **kwargs)
+    assert any("Balanço do dia · 11/12/2026" in m[0] for m in notifier.sent)
+
+
+def test_no_catch_up_when_yesterday_had_no_report_nor_bets_or_was_already_sent(tmp_path):
+    daily, notifier, _, store = analysis(tmp_path, {})
+    daily.scores = FakeScores({})
+    assert daily.run(datetime(2026, 12, 12, 9, 10, tzinfo=UTC), morning=False) is False
+    store.picks.append(pick("Porto", "Braga", "1"))
+    store.meta["last_evening"] = "2026-12-11"
+    assert daily.run(datetime(2026, 12, 12, 9, 10, tzinfo=UTC), morning=False) is False and notifier.sent == []

@@ -40,7 +40,7 @@ def test_morning_report_shows_the_list_without_stake_and_records_it_apart(tmp_pa
     text = plain("\n".join(notifier.sent[-1]))
     assert [(p["home"], p["high"], p["stake"]) for p in store.picks] == [("Porto", True, 0.0)]
     section = text.split("📋 Alta probabilidade")[-1]  # a última: o bloco da lista (a 1.ª é o resumo)
-    assert "Sem stake recomendada" in section and "💰 Stake" not in section and "💡 Porquê:" in section
+    assert "Não apostar: só para comparação" in section and "💰 Stake" not in section and "💡 Porquê:" in section
     assert daily.history.performance(NOW.date()).settled == 0  # fora dos totais
 
 
@@ -79,5 +79,6 @@ def test_evening_shows_the_list_apart_with_one_euro_each():
 def test_header_says_when_the_day_already_has_its_bets():
     report = DayReport(date(2026, 12, 12), [], 20, 0, already=4, issued=date(2026, 12, 11), whole_day=True)
     text = plain("\n".join(ReportBuilder().build(report)))
-    assert "Apostas de amanhã · 12/12/2026" in text and "as 4 deste dia já foram enviadas" in text
+    assert "Apostas de amanhã · 12/12/2026" in text
+    assert "Ordem do dia: nada de novo. Mantêm-se as 4 apostas já enviadas" in text
     assert "não há apostas" not in text

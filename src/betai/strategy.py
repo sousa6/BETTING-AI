@@ -391,9 +391,9 @@ class DayPlanner:
         return summarise(list(chosen.bets), "lista", bankroll)
 
     def fun_plan(self, legs: list[Leg], bankroll: float | None = None) -> Plan | None:
-        """Dia sem apostas: a simples de menor custo esperado entre as prováveis com a Pinnacle (stake fun_stake)."""
+        """Dia sem apostas: a simples provável de maior valor esperado (positivo) com a Pinnacle (stake fun_stake)."""
         r = self.rules
-        likely = [leg for leg in legs if leg.reference and leg.probability >= r.fun_min_probability]
+        likely = [leg for leg in legs if leg.reference and leg.edge > 0 and leg.probability >= r.fun_min_probability]
         if r.fun_stake <= 0 or not likely:
             return None
         leg = max(likely, key=lambda g: (g.edge, g.probability))

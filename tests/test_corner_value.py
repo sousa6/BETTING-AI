@@ -88,12 +88,12 @@ def test_corner_value_needs_the_corner_minimum_and_refuses_too_good_values(proba
 
 def test_priced_corner_selections_can_complete_the_day_and_enter_the_high_probability_list():
     finder = ValueFinder(StakeSettings(min_probability=0.0))
-    fair = {("corners_total", "O8.5"): 0.66, ("corners_total", "U8.5"): 0.34}
+    fair = {("corners_total", "O8.5"): 0.70, ("corners_total", "U8.5"): 0.30}  # 1,45 × 0,70: +1,5%
     filler = corner_bet(finder, fair, relaxed=True)
     assert filler is not None and filler.filler and filler.market == "corners_total"
     likely = finder.high_probability("Liga", "P1", event(odds=(1.01, 30, 50)), "A", "B",
                                      with_corners(probs(0.45, 0.28, 0.27)), TOTALS, pinnacle_reference(fair))
-    assert likely is not None and likely.selection == "O8.5" and likely.probability == 0.66
+    assert likely is not None and likely.selection == "O8.5" and likely.probability == 0.70
 
 
 # ---------- configuração ----------

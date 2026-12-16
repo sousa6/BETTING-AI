@@ -29,6 +29,9 @@ VALUE = {32: [named("Betano", "FC Porto", "CD Tondela", (1.92, 3.7, 4.8)),
               named("Betano", "SC Braga", "Rio Ave FC", (2.35, 3.4, 3.5))]}
 NO_VALUE = {32: [named("Betano", "FC Porto", "CD Tondela", (1.75, 3.6, 4.6)),
                  named("Betano", "SC Braga", "Rio Ave FC", (2.10, 3.3, 3.4))]}
+# Porto 1,84 (+1,2%) e Braga 2,25 (+1,3%): valor positivo, mas abaixo dos 2% exigidos.
+LOW_VALUE = {32: [named("Betano", "FC Porto", "CD Tondela", (1.84, 3.6, 4.6)),
+                  named("Betano", "SC Braga", "Rio Ave FC", (2.25, 3.3, 3.4))]}
 
 
 def day_analysis(tmp_path, events, stake: StakeSettings, scores=None):
@@ -85,29 +88,30 @@ def test_a_stake_reduced_by_the_plan_is_the_one_listed_recorded_and_planned(tmp_
     assert f"💰 {shown}" in summary and "Ordem do dia: 2 apostas" in summary
 
 
-def test_a_day_without_value_or_minimum_says_not_to_bet(tmp_path):
-    daily, notifier, store = day_analysis(tmp_path, NO_VALUE, StakeSettings(min_picks=0))
+@pytest.mark.parametrize("min_picks", [0, 3])
+def test_a_day_without_value_says_not_to_bet_even_below_the_daily_minimum(tmp_path, min_picks):
+    daily, notifier, store = day_analysis(tmp_path, NO_VALUE, StakeSettings(min_picks=min_picks))
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
     assert store.picks == [] and "Hoje a melhor estratégia é não apostar" in text
     assert store.plans[0]["bets"] == [] and store.plans[0]["status"] == "settled"
 
 
-def test_a_day_with_only_fillers_plays_them_with_their_stakes_and_says_what_they_cost(tmp_path):
-    daily, notifier, store = day_analysis(tmp_path, NO_VALUE, StakeSettings(min_picks=3, filler_stake=0.005))
+def test_a_day_with_only_fillers_plays_them_with_their_stakes_and_says_so(tmp_path):
+    daily, notifier, store = day_analysis(tmp_path, LOW_VALUE, StakeSettings(min_picks=3, filler_stake=0.005))
     assert daily.run(NOW) is True
     last = plain(notifier.sent[0][-1])
     assert [p["filler"] for p in store.picks] == [True, True] and all(p["stake"] == 0.005 for p in store.picks)
     plan = store.plans[0]
-    assert [b["stake"] for b in plan["bets"]] == [0.005, 0.005] and plan["expected_profit"] < 0
+    assert [b["stake"] for b in plan["bets"]] == [0.005, 0.005] and plan["expected_profit"] > 0
     assert f"Probabilidade de terminar o dia com lucro: {round(100 * plan['p_profit'])}%" in last
-    assert "Os complementos têm valor esperado negativo" in last and "mínimo de 3 apostas" in last
+    assert "Os complementos têm valor positivo, mas abaixo do mínimo" in last and "menos de 3 apostas" in last
     assert "não apostar" not in last
 
 
 def test_fillers_without_stake_are_listed_and_left_out_of_the_plan(tmp_path):
     stake = StakeSettings(min_picks=3, filler_stake=0.005, fillers_staked=False)
-    daily, notifier, store = day_analysis(tmp_path, NO_VALUE, stake)
+    daily, notifier, store = day_analysis(tmp_path, LOW_VALUE, stake)
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
     assert [p["stake"] for p in store.picks] == [0.0, 0.0] and "💰 Stake" not in text
@@ -118,7 +122,7 @@ def test_fillers_without_stake_are_listed_and_left_out_of_the_plan(tmp_path):
 
 def test_finalize_keeps_the_minimum_but_without_stake_when_fillers_are_not_staked():
     rules = StakeSettings(min_picks=3, filler_stake=0.005, fillers_staked=False)
-    final = ValueFinder(rules).finalize([bet(0.08, 0.02, home="Value")], [filler("F1", -0.01), filler("F2", -0.03)])
+    final = ValueFinder(rules).finalize([bet(0.08, 0.02, home="Value")], [filler("F1", 0.01), filler("F2", 0.005)])
     assert [(b.home, b.filler, b.stake) for b in final] == [("Value", False, 0.02), ("F1", True, 0.0),
                                                            ("F2", True, 0.0)]
     assert StakeSettings().fillers_staked is True  # por omissão, como hoje

@@ -128,7 +128,8 @@ class PickHistory:
         """Liquida as apostas pendentes dos últimos dias com o placar do próprio dia (ESPN).
 
         As apostas de cantos liquidam-se com os cantos do placar ("wonCorners"); se o placar não os tiver, ficam
-        pendentes até o football-data os publicar (ver settle).
+        pendentes até o football-data os publicar (ver settle). Num jogo com prolongamento conta o resultado aos 90
+        minutos, como nas casas; se a ESPN não o der, a aposta fica pendente.
 
         Args:
             scores: Fonte do placar.
@@ -150,8 +151,13 @@ class PickHistory:
                                 [pick.get("event_away", away_name), pick["away"]])
             if not score:
                 continue
-            half = scores.half_time(league, score) if pick.get("market") == "ht" else None
-            settled += self._apply(pick, (score.home_goals, score.away_goals), half, score.corners)
+            full_time = (score.home_goals, score.away_goals) if not score.extra_time \
+                else scores.regular_time(league, score)
+            if full_time is None:
+                continue
+            half = scores.half_time(league, score) if markets.is_half(pick.get("market")) else None
+            corners = None if score.extra_time else score.corners  # com prolongamento, incluem os dessa parte
+            settled += self._apply(pick, full_time, half, corners)
         return settled
 
     def played_on(self, day: date, timezone: str) -> list[dict]:

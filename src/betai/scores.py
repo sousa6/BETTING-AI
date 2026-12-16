@@ -32,6 +32,8 @@ class FinalScore:
         completed: True se o jogo terminou.
         event_id: Identificador do jogo na ESPN (para pedir o resultado ao intervalo).
         corners: Cantos (casa, fora), quando o placar os dá ("wonCorners"); None se faltarem.
+        extra_time: True se o jogo foi a prolongamento ou penáltis: os golos do placar incluem o prolongamento, e as
+            apostas liquidam-se com os dos 90 minutos (ver EspnScores.regular_time).
     """
 
     kickoff: datetime
@@ -42,6 +44,10 @@ class FinalScore:
     completed: bool
     event_id: str = ""
     corners: tuple[int, int] | None = None
+    extra_time: bool = False
+
+
+EXTRA_TIME_STATUS = ("STATUS_FINAL_AET", "STATUS_FINAL_PEN")  # a ESPN: depois do prolongamento / dos penáltis
 
 
 def _corners(sides: dict[str, dict]) -> tuple[int, int] | None:
@@ -95,6 +101,7 @@ class EspnScores:
                     away_goals=int(sides["away"]["score"]),
                     completed=bool(competition["status"]["type"].get("completed")), event_id=str(event.get("id", "")),
                     corners=_corners(sides),
+                    extra_time=competition["status"]["type"].get("name") in EXTRA_TIME_STATUS,
                 ))
             except (KeyError, IndexError, TypeError, ValueError):
                 continue
@@ -104,6 +111,14 @@ class EspnScores:
 
     def half_time(self, league: str, score: FinalScore) -> tuple[int, int] | None:
         """Resultado ao intervalo (golos da 1.ª parte de cada equipa, no resumo do jogo); None se faltar."""
+        return self._goals_by_period(league, score, 1)
+
+    def regular_time(self, league: str, score: FinalScore) -> tuple[int, int] | None:
+        """Resultado aos 90 minutos, sem prolongamento nem penáltis; None se a ESPN não der os golos por parte."""
+        return self._goals_by_period(league, score, 2)
+
+    def _goals_by_period(self, league: str, score: FinalScore, periods: int) -> tuple[int, int] | None:
+        """Golos de cada equipa somados nas primeiras `periods` partes, lidos no resumo do jogo; None se faltarem."""
         if not score.event_id:
             return None
         try:
@@ -111,9 +126,11 @@ class EspnScores:
                                         timeout=DEFAULT_TIMEOUT)
             response.raise_for_status()
             sides = {c["homeAway"]: c for c in response.json()["header"]["competitions"][0]["competitors"]}
-            return tuple(int(sides[s]["linescores"][0]["displayValue"]) for s in ("home", "away"))
+            home, away = (sum(int(sides[s]["linescores"][i]["displayValue"]) for i in range(periods))
+                          for s in ("home", "away"))
+            return home, away
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
-            log.warning("Intervalo %s indisponível: %s", score.event_id, exc)
+            log.warning("Golos por parte de %s indisponíveis: %s", score.event_id, exc)
             return None
 
     def find(self, league: str, kickoff: datetime, homes: list[str], aways: list[str]) -> FinalScore | None:

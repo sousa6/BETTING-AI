@@ -10,9 +10,12 @@ Probabilidade final:
 Stake = fração de Kelly (por omissão 1/4) da Kelly completa, com limites por aposta e por dia:
     Kelly completa f* = (p × odd − 1) / (odd − 1)
 
-Mínimo diário: quando há menos de min_picks apostas com valor, o relatório é completado com as melhores das
-restantes (as de maior valor esperado, mesmo abaixo do mínimo ou negativo). São marcadas como complemento e levam
-uma stake fixa pequena (filler_stake): a Kelly daria zero, porque sem valor esperado positivo não há stake ótima.
+Regra de base: nenhuma aposta sai sem valor esperado positivo, seja de valor, de complemento ou da lista "alta
+probabilidade". Se nenhuma o tiver, o relatório diz para não apostar.
+
+Complementos: quando há menos de min_picks apostas com valor, o relatório junta as melhores das restantes que tenham
+valor esperado positivo mas abaixo do mínimo exigido, com uma stake fixa pequena (filler_stake). Se não houver que
+cheguem, o dia fica com menos apostas do que min_picks (ou nenhuma).
 
 Cantos (ver corner_screen.py): a probabilidade de uma seleção de cantos é só o preço de cantos da Pinnacle sem margem
 (em reference.exact); exige corners_min_edge e é descartada acima de derived_max_edge, como os derivados. Sem esse
@@ -30,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from .bookmakers import SELECTIONS, OddsEvent
 from .config import StakeSettings
 from .fair import devig_power
-from .markets import MarketBook, Selection, is_corner
+from .markets import COMBO_MARKETS, MarketBook, Selection, goal_line, is_corner
 from .model import Probabilities
 
 
@@ -41,6 +44,17 @@ def fair_probabilities(odds: dict[str, float]) -> dict[str, float]:
     acima de 8); a normalização proporcional sobrestimava os azarões e subestimava os favoritos.
     """
     return devig_power(odds)
+
+
+def fair_book(book: MarketBook) -> dict[str, float]:
+    """Probabilidades sem margem das seleções de um livro.
+
+    Na hipótese dupla ganham sempre duas das três seleções: as probabilidades somam 2, e não 1. Tira-se a margem às
+    metades e volta-se a dobrar.
+    """
+    factor = 2 if book.market == "dc" else 1
+    fair = fair_probabilities({s.key: s.odds * factor for s in book.selections})
+    return {key: p * factor for key, p in fair.items()}
 
 
 def bookmaker_margin(odds: dict[str, float]) -> float:
@@ -77,7 +91,7 @@ class ValueBet:
         news: Notícias relevantes apontadas pela análise.
         context: Padrões e confrontos diretos usados na análise.
         filler: True se é uma aposta de complemento (sem o valor mínimo), para cumprir o mínimo diário.
-        market: Mercado ("1x2", "handicap", "ht", "totals", "btts").
+        market: Mercado (ver markets.py).
         label: Seleção por extenso (vazio no resultado final: é construída a partir dos nomes).
         high: True se é da lista "alta probabilidade" (sem stake; não conta para os totais das apostas com valor).
         reference_probability: Probabilidade da referência (Pinnacle sem margem); None se o jogo não a tinha.
@@ -143,15 +157,15 @@ class ValueFinder:
         Cada livro (linha de um mercado) tira a sua própria margem; o resultado final (event.odds) entra sempre.
 
         Args:
-            relaxed: Para as apostas de complemento: só exige o intervalo de odds e que modelo e mercado não
-                discordem demasiado (sem valor nem probabilidade mínimos).
+            relaxed: Para as apostas de complemento: só exige valor esperado positivo, o intervalo de odds e que
+                modelo e mercado não discordem demasiado (sem o valor nem a probabilidade mínimos).
             books: Outros mercados do jogo (handicap, intervalo, golos, ambas marcam).
             reference: Probabilidades segundo a Pinnacle (ver sharp.py); None = sem referência.
         """
         main = MarketBook("1x2", tuple(Selection("1x2", k, "", event.odds[k]) for k in SELECTIONS))
         best: ValueBet | None = None
         for book in [main, *(books or [])]:
-            fair = fair_probabilities({s.key: s.odds for s in book.selections})
+            fair = fair_book(book)
             for sel in book.selections:
                 bet = self._evaluate(league, code, event, home, away, prediction, sel, fair[sel.key], relaxed,
                                      reference)
@@ -163,18 +177,18 @@ class ValueFinder:
                          prediction: Probabilities, books: list[MarketBook] | None = None,
                          reference: Probabilities | None = None) -> ValueBet | None:
         """A seleção do jogo para a lista "alta probabilidade": hipótese ≥ high_probability e odd ≥
-        high_probability_min_odds (sem exigir valor); entre as que cumprem, a de maior valor esperado. Sem stake.
+        high_probability_min_odds, com valor esperado positivo; entre as que cumprem, a de maior valor. Sem stake.
         """
         r = self.rules
         main = MarketBook("1x2", tuple(Selection("1x2", k, "", event.odds[k]) for k in SELECTIONS))
         best: ValueBet | None = None
         for book in [main, *(books or [])]:
-            fair = fair_probabilities({s.key: s.odds for s in book.selections})
+            fair = fair_book(book)
             for sel in book.selections:
                 if sel.odds < r.high_probability_min_odds:
                     continue
                 probability, model_p, reference_p = self._probability(prediction, sel, fair[sel.key], reference)
-                if probability is None or probability < r.high_probability:
+                if probability is None or probability < r.high_probability or probability * sel.odds <= 1:
                     continue
                 if self.derived(sel, reference) and (self._unreliable(sel, reference)
                                                      or probability * sel.odds - 1 > r.derived_max_edge):
@@ -239,8 +253,7 @@ class ValueFinder:
             favourite_by_more = (favourite_home and int(line) < 0 and side == "1") or \
                 (not favourite_home and int(line) > 0 and side == "2")
             return favourite_by_more and max(reference.home, reference.away) >= r.derived_max_favourite
-        if sel.market == "totals" and reference.goal_lines:
-            point = float(sel.key[1:])
+        if (point := goal_line(sel.market, sel.key)) is not None and reference.goal_lines:
             return min(abs(point - line) for line in reference.goal_lines) > r.derived_max_line_distance
         return False
 
@@ -261,13 +274,16 @@ class ValueFinder:
         if probability is None:
             return None
         edge = probability * sel.odds - 1
+        if edge <= 0:  # nunca uma aposta sem valor esperado positivo, nem de complemento
+            return None
         derived = self.derived(sel, reference)
         if derived and (self._unreliable(sel, reference) or edge > r.derived_max_edge):  # type: ignore[arg-type]
             return None
         corner = is_corner(sel.market)
         if corner and edge > r.derived_max_edge:
             return None
-        required = r.corners_min_edge if corner else r.derived_min_edge if derived else r.min_edge
+        required = r.corners_min_edge if corner else r.min_edge if not derived else \
+            r.combo_min_edge if sel.market in COMBO_MARKETS else r.derived_min_edge
         if not relaxed and (probability < r.min_probability or edge < required):
             return None
         return ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, market_p, probability, edge,
@@ -282,9 +298,10 @@ class ValueFinder:
         A stake de uma aposta com valor fica entre a de complemento (filler_stake, reduzida pela cautela) e max_stake,
         e nunca passa a aposta máxima que a casa aceita num boost (com a banca conhecida).
 
-        Se ficarem menos de min_picks apostas com valor, junta as melhores de complemento (não desaconselhadas,
-        de jogos ainda sem aposta), com a stake de complemento (sem stake com fillers_staked = false). A exposição
-        total do dia nunca passa max_daily_exposure (as stakes são reduzidas na mesma proporção).
+        Nenhuma aposta sem valor esperado positivo passa daqui. Se ficarem menos de min_picks apostas com valor,
+        junta as melhores de complemento (não desaconselhadas, de jogos ainda sem aposta), com a stake de complemento
+        (sem stake com fillers_staked = false). A exposição total do dia nunca passa max_daily_exposure (as stakes são
+        reduzidas na mesma proporção).
 
         Args:
             already: Apostas já sugeridas para o mesmo dia (ex.: num relatório anterior): contam para o mínimo e
@@ -294,7 +311,7 @@ class ValueFinder:
         r = self.rules
         kept = []
         for bet in bets:
-            if bet.verdict == "avoid":
+            if bet.verdict == "avoid" or bet.edge <= 0:
                 continue
             factor = r.caution_factor if bet.verdict == "caution" else 1.0
             # uma aposta com valor nunca fica abaixo da stake de complemento (nem é trocada por uma sem valor)
@@ -305,7 +322,7 @@ class ValueFinder:
         for extra in sorted(fillers or [], key=lambda b: b.edge, reverse=True):
             if len(kept) + already >= r.min_picks:
                 break
-            if extra.verdict == "avoid" or (extra.home, extra.away) in used:
+            if extra.verdict == "avoid" or extra.edge <= 0 or (extra.home, extra.away) in used:
                 continue
             factor = (r.caution_factor if extra.verdict == "caution" else 1.0) if r.fillers_staked else 0.0
             kept.append(replace(extra, stake=r.filler_stake * factor, filler=True))

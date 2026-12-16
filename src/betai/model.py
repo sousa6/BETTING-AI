@@ -73,7 +73,7 @@ class Probabilities:
             return None if self.corners is None else self.corners.probability(market, key)
         if market == "1x2":
             return self.outcome(key)
-        matrix = self.half_time if market == "ht" else self.full_time
+        matrix = self.half_time if markets.is_half(market) else self.full_time
         return None if matrix is None else markets.probability(market, key, matrix)
 
 

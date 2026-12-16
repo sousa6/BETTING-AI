@@ -106,10 +106,10 @@ def test_a_day_without_bets_fits_in_one_message_with_the_strategy_and_the_footer
 
 
 def test_fillers_without_stake_are_listed_like_the_high_probability_list():
-    filler = bet(filler=True, stake=0.0, edge=-0.02, home="C")
+    filler = bet(filler=True, stake=0.0, edge=0.01, home="C")
     value = bet(home="V")
     report = DayReport(date(2026, 12, 11), [value, filler], 20, 2)
     text = plain("\n".join(ReportBuilder(bankroll=100).build(report)))
     assert "Ordem do dia: 1 aposta · total 0,77% da banca (0,77 €) · 1 complemento sem stake (não apostar)" in text
     assert "Vitória C · odd 2,22 🔸" in text and text.count("💰 Stake") == 1
-    assert "Complemento sem stake: sem o valor mínimo, não apostar" in text
+    assert "Complemento sem stake: valor abaixo do mínimo, não apostar" in text

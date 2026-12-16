@@ -23,7 +23,7 @@ from .explanation import SEPARATOR, TELEGRAM_LIMIT, ExplanationRenderer, Telegra
 from .formatting import eur as _eur
 from .formatting import odds as _odds
 from .formatting import pct as _pct
-from .markets import is_corner
+from .markets import is_corner, is_half
 from .plans import PlanRecord
 from .strategy import Bet, Plan
 from .strategy_report import StrategySection
@@ -34,8 +34,8 @@ KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7�
 FORM_DOTS = {"V": "🟢", "E": "🟡", "D": "🔴"}
 RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
 HIGH_HEADER = ("📋 <b>Alta probabilidade</b> (hipótese ≥ 60%, odd ≥ 1,45)\n"
-               "<i>Não apostar: só para comparação (registadas com 1 € fictício). Ganham mais vezes, mas com "
-               "valor esperado negativo perdem dinheiro a longo prazo.</i>")
+               "<i>Não apostar: só para comparação (registadas com 1 € fictício). O valor esperado é positivo, mas "
+               "abaixo do mínimo que exigimos.</i>")
 __all__ = ["SEPARATOR", "TELEGRAM_LIMIT", "DayReport", "EveningReport", "ReportBuilder", "form_dots", "plain"]
 
 
@@ -60,6 +60,7 @@ class DayReport:
         multiple: Múltipla mais provável do dia, para comparar na estratégia (None = sem comparação).
         min_picks: Mínimo de apostas por dia (para a nota sobre os complementos).
         corners: Linha dos cantos no resumo (CornerDesk.summary; vazia = sem a linha).
+        unpriced: Jogos de taça com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
     """
 
     day: date
@@ -78,6 +79,7 @@ class DayReport:
     multiple: Bet | None = None
     min_picks: int | None = None
     corners: str = ""
+    unpriced: int = 0
 
 
 @dataclass
@@ -150,7 +152,9 @@ class ReportBuilder:
         """
         if bet.reference_probability is None:
             return "⚖️ <i>Sem odds da Pinnacle: hipótese estimada pelo nosso modelo</i>"
-        line = f"⚖️ Odd justa {_odds(1 / bet.probability)} (Pinnacle sem margem)"
+        direct = bet.market in ("1x2", "dc", "totals") or is_corner(bet.market)
+        source = "Pinnacle sem margem" if direct else "calculada a partir dos preços da Pinnacle"
+        line = f"⚖️ Odd justa {_odds(1 / bet.probability)} ({source})"
         if not bet.filler and not bet.high:
             required = self.min_edge if bet.required_edge is None else bet.required_edge
             line += f" · aposta só a <b>{_odds((1 + required) / bet.probability)}</b> ou mais"
@@ -241,14 +245,16 @@ class ReportBuilder:
             f"🎯 <b>{escape(bet.selection_label)} · odd {_odds(bet.odds)}</b>",
             self.where(bet),
         ]
+        if bet.context.get("cup"):
+            lines.append("⏱️ <i>Taça: conta o resultado aos 90 minutos, sem prolongamento nem penáltis</i>")
         if self.staked(bet):
             lines.append(f"💰 Stake: <b>{_pct(bet.stake, 2)}</b> da banca"
                          + (f" ({_eur(bet.stake * self.bankroll)})" if self.bankroll else ""))
         lines.append(f"📈 Hipótese de ganhar {_pct(bet.probability, 0)} · valor esperado {value}")
         lines.append(self.fair_line(bet))
         if bet.filler:
-            lines.append("🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>" if self.staked(bet)
-                         else "🔸 <i>Complemento sem stake: sem o valor mínimo, não apostar</i>")
+            lines.append("🔸 <i>Complemento: valor positivo mas abaixo do mínimo, stake pequena</i>" if self.staked(bet)
+                         else "🔸 <i>Complemento sem stake: valor abaixo do mínimo, não apostar</i>")
         elif bet.verdict == "caution":
             lines.append("🟠 <i>Com dúvidas (ver riscos)</i>" if bet.high
                          else "🟠 <i>Com dúvidas: stake reduzida a metade</i>")
@@ -392,15 +398,20 @@ class ReportBuilder:
         elif not report.matches_analysed and any("odds indisponíveis" in w for w in report.skipped):
             head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> ❌ Não foi possível obter odds de "
                         "nenhum jogo hoje (ver avisos no fim).")
-        elif not report.matches_analysed:  # as casas responderam, mas as ligas seguidas não jogam neste período
+        elif not report.matches_analysed and report.unpriced:
+            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Só há jogos de taça sem preço da "
+                        "Pinnacle: sem ele não sabemos se a odd tem valor.")
+        elif not report.matches_analysed:  # as casas responderam, mas não há jogos seguidos neste período
             when = f"a {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
-            head.append(f"📋 <b>Ordem do dia: não apostar (0% da banca).</b> Não há jogos das ligas seguidas "
+            head.append(f"📋 <b>Ordem do dia: não apostar (0% da banca).</b> Não há jogos das competições seguidas "
                         f"{when}.")
         else:
-            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Nenhum jogo cumpre os critérios "
-                        "mínimos.")
+            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Nenhuma odd tem valor esperado "
+                        "positivo que cumpra os critérios.")
         scope = f"de {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
         head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
+        if report.unpriced and report.matches_analysed:
+            head.append(f"<i>Mais {report.unpriced} de taça sem preço da Pinnacle (fora da análise)</i>")
         if report.corners:
             head.append(f"<i>{escape(report.corners)}</i>")
         parts = ["\n".join(head)]
@@ -476,7 +487,7 @@ class ReportBuilder:
         if not pick.get("stake") and pick["status"] != "pending":
             outcome = "sem stake"
         tag = " 🔸" if pick.get("filler") else ""
-        if pick.get("half_time") and pick.get("market") == "ht":
+        if pick.get("half_time") and is_half(pick.get("market")):
             game += f" (intervalo {pick['half_time']})"
         if pick.get("corners") and is_corner(pick.get("market")):
             game += f" (cantos {pick['corners']})"

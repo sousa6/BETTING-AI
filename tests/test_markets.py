@@ -59,7 +59,7 @@ def test_betclic_match_page_gives_handicap_half_time_goals_and_btts():
     by_market: dict[str, list[MarketBook]] = {}
     for book in books:
         by_market.setdefault(book.market, []).append(book)
-    assert {m: len(b) for m, b in by_market.items()} == {"totals": 5, "btts": 1, "handicap": 5, "ht": 1}
+    assert {m: len(b) for m, b in by_market.items()} == {"totals": 5, "btts": 1, "handicap": 5, "ht": 1, "dc": 1}
     hcp = {s.key: s.odds for s in by_market["handicap"][2].selections}
     assert hcp == {"-1|1": 2.32, "-1|X": 3.53, "-1|2": 2.13}
     assert [(s.key, s.odds) for s in by_market["ht"][0].selections] == [("1", 1.9), ("X", 2.27), ("2", 4.45)]
@@ -145,5 +145,5 @@ def test_match_page_with_other_games_picks_the_right_match():
     others = [{"matchId": "1", "subCategories": []}, {"matchId": "2", "subCategories": match["subCategories"]}]
     state["grpc:0"] = {"response": {"payload": {"matches": others}}}
     page = f'<script id="ng-state" type="application/json">{json.dumps(state)}</script>'
-    assert len(BetclicMatchPage("Arsenal", "Bournemouth", str(match["matchId"])).parse(page)) == 12
+    assert len(BetclicMatchPage("Arsenal", "Bournemouth", str(match["matchId"])).parse(page)) == 13
     assert BetclicMatchPage("Arsenal", "Bournemouth", "999").parse(page) == []

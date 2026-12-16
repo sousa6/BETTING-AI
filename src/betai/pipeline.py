@@ -53,6 +53,10 @@ class LeagueScan:
     warnings: list[str]
     high: list[ValueBet] = field(default_factory=list)
     corners: list[CornerGame] = field(default_factory=list)
+    unpriced: int = 0  # jogos de taça sem preço da Pinnacle (fora da análise)
+
+
+CUP_NOTE = "Jogo de taça: conta o resultado aos 90 minutos, sem prolongamento nem penáltis."
 
 
 class DailyAnalysis:
@@ -162,8 +166,8 @@ class DailyAnalysis:
             log.info("Performance de %s: sem relatório nem jogos com apostas hoje", today)
             return False
         if self.scores:
-            espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
-            log.info("%d apostas liquidadas pelo placar", self.history.settle_live(self.scores, espn, now))
+            log.info("%d apostas liquidadas pelo placar",
+                     self.history.settle_live(self.scores, self.settings.espn_leagues, now))
         self.plans.settle(self.store.picks)
         high = [p for p in picks if p.get("high")]
         picks = [p for p in picks if not p.get("high")]
@@ -236,12 +240,13 @@ class DailyAnalysis:
                      self.settings.timezone)
             return False
         if self.scores:  # apostas de dias anteriores que ficaram por liquidar à noite
-            espn = {lg.code: lg.espn_league for lg in self.settings.leagues if lg.espn_league}
-            self.history.settle_live(self.scores, espn, now)
+            self.history.settle_live(self.scores, self.settings.espn_leagues, now)
         candidates, fillers, analysed, warnings, all_results, high = [], [], 0, [], [], []
         corner_games: list[CornerGame] = []
-        for league in self.settings.leagues:
-            scan = self._scan(league, window, today)
+        unpriced = 0
+        for league in self.settings.competitions:
+            scan = self._scan_cup(league, window) if league.cup else self._scan(league, window, today)
+            unpriced += scan.unpriced
             high += scan.high
             candidates += scan.candidates
             fillers += scan.fillers
@@ -273,7 +278,7 @@ class DailyAnalysis:
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
                            already=sum(not p.get("high") for p in same_day), strategy=plan, multiple=multiple,
-                           min_picks=self.finder.rules.min_picks,
+                           min_picks=self.finder.rules.min_picks, unpriced=unpriced,
                            corners=self.corners.summary(corner_games, sum(is_corner(b.market) for b in bets))
                            if self.corners else "")
         sent = self.notifier.send(self.builder.build(report))
@@ -344,7 +349,7 @@ class DailyAnalysis:
         corner_games: dict[tuple[str, str], CornerGame] = {}
         events, warnings = self._events(league, window)
         lines = self._reference_lines(league, window, warnings) if events else []  # sem jogos, não gasta créditos
-        names = self._names(league, events, lines, fitted)
+        names = self._names(league, events, lines, fitted.teams)
         espn = self._espn(league, fitted, results) if events else None
         if espn:  # jogos fora da liga dos últimos dias das equipas que vão jogar (contexto de cansaço)
             self._refresh_midweek(espn, league, {n for e in events for n in (names.get(e.home), names.get(e.away))
@@ -399,6 +404,59 @@ class DailyAnalysis:
         extra = [b for key, b in fillers.items() if key not in best]
         return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()),
                           list(corner_games.values()))
+
+    def _scan_cup(self, league: League, window: tuple[datetime, datetime]) -> LeagueScan:
+        """Apostas de uma taça, medidas só contra os preços da Pinnacle (não há histórico para um modelo).
+
+        Entram os mesmos mercados dos campeonatos, com as mesmas exigências, menos os cantos (a Pinnacle não os dá nas
+        taças). Os golos da 1.ª parte usam a fração média dos campeonatos. As equipas ficam com os nomes da
+        Pinnacle. Um jogo sem preço dela é só contado (LeagueScan.unpriced): sem ele não se sabe se a odd tem valor.
+        """
+        sport = league.odds_api_sport
+        if sport and self.reference and not self.reference.has_games(sport, *window):
+            return LeagueScan([], [], 0, [], [])
+        events, warnings = self._events(league, window)
+        if not sport:  # só se contam os jogos: uma casa que falhe não muda as apostas do dia
+            warnings = []
+        lines = self._reference_lines(league, window, []) if events else []
+        teams = sorted({name for line in lines for name in (line.home, line.away)})
+        names = self._names(league, events, lines, teams) if lines else {}
+        implied = ImpliedGoals(ImpliedGoals.RHO, (0.445, 0.445))
+        picked = {(p["league"], p["home"], p["away"], p["kickoff"][:10]) for p in self.store.picks}
+        pools: tuple[dict, dict, dict] = ({}, {}, {})  # valor, complemento, alta probabilidade
+        best, fillers, high = pools
+        offers: dict[tuple[str, str], list[OddsEvent]] = {}
+        references: dict[tuple[str, str], Probabilities] = {}
+        unpriced: dict[str, set[tuple[datetime, str]]] = {}
+        for event in events:
+            home, away = names.get(event.home), names.get(event.away)
+            line = self._match_line(lines, names, home, away, event.kickoff) if home and away else None
+            if line is None:
+                if not event.boosted:
+                    unpriced.setdefault(event.bookmaker, set()).add((event.kickoff, event.home))
+                continue
+            if (league.code, home, away, event.kickoff.date().isoformat()) in picked:
+                continue
+            key = (home, away)
+            offers.setdefault(key, []).append(event)
+            reference = references.setdefault(key, implied.probabilities(line))
+            books = self._books(event)
+            args = (league.name, league.code, event, home, away, reference)
+            found = (self.finder.best_bet(*args, False, books, reference),
+                     self.finder.best_bet(*args, True, books, reference),
+                     self.finder.high_probability(*args, books, reference))
+            for pool, bet in zip(pools, found, strict=True):
+                if bet:
+                    bet.prediction = None  # a "previsão" é a da própria Pinnacle: não há modelo para mostrar
+                    self._keep(pool, key, bet, {"cup": {"note": CUP_NOTE}})
+        for pool in pools:
+            for key, bet in pool.items():
+                bet.alternatives = self._alternatives(bet, offers.get(key, []))
+        missing = max((len(games) for games in unpriced.values()), default=0)  # a casa com mais jogos por avaliar
+        if missing:
+            warnings.append(f"{league.name}: {missing} jogo(s) sem preço da Pinnacle (sem ele, não há aposta)")
+        return LeagueScan(list(best.values()), [b for key, b in fillers.items() if key not in best], len(offers), [],
+                          warnings, list(high.values()), unpriced=missing)
 
     def _add_corners(self, fitted: FittedCorners | None, league: League, event: OddsEvent, home: str, away: str,
                      prediction: Probabilities, reference: Probabilities | None, books: list[MarketBook],
@@ -458,7 +516,7 @@ class DailyAnalysis:
         return min(known, default=None)
 
     def _names(self, league: League, events: list[OddsEvent], lines: list[SharpLine],
-               fitted: FittedModel) -> dict[str, str]:
+               teams: list[str]) -> dict[str, str]:
         """Nomes de cada fonte (cada casa e a referência) → nomes dos dados.
 
         Cada fonte é traduzida à parte: dentro de uma fonte, dois nomes nunca dão a mesma equipa, mas fontes diferentes
@@ -471,7 +529,7 @@ class DailyAnalysis:
         names: dict[str, str] = {}
         for group in groups.values():
             if group:
-                names |= self.matcher.resolve(league.code, group, fitted.teams)
+                names |= self.matcher.resolve(league.code, group, teams)
         return names
 
     @staticmethod
@@ -564,7 +622,7 @@ class DailyAnalysis:
 
     def _review(self, candidates: list[ValueBet], now: datetime, limit: int) -> tuple[list[ValueBet], list[str]]:
         """Analisa as `limit` melhores candidatas com notícias e LLM; devolve-as e as retiradas (com motivo)."""
-        markets = {league.code: league.news_market for league in self.settings.leagues}
+        markets = {league.code: league.news_market for league in self.settings.competitions}
         reviewed, avoided = [], []
         top = sorted(candidates, key=lambda b: b.edge, reverse=True)[:limit]
         for bet in top:

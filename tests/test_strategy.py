@@ -74,15 +74,16 @@ def test_the_plan_has_exactly_the_listed_bets_and_stakes():
 
 
 def test_a_day_with_only_fillers_plays_exactly_those_fillers_with_their_stakes():
-    legs = [leg("F1", 0.66, 1.42, 0.005, "filler"), leg("F2", 0.62, 1.50, 0.0025, "filler"),
-            leg("F3", 0.48, 2.00, 0.005, "filler"), leg("H1", 0.70, 1.45, 0.0, "high")]
+    legs = [leg("F1", 0.66, 1.53, 0.005, "filler"), leg("F2", 0.62, 1.62, 0.0025, "filler"),
+            leg("F3", 0.48, 2.10, 0.005, "filler"), leg("H1", 0.70, 1.45, 0.0, "high")]
     plan = plan_day(legs, 100)
     assert [(b.legs[0].key, b.stake) for b in plan.bets] == [("F1", 0.005), ("F3", 0.005), ("F2", 0.0025)]
-    assert 0 < plan.p_profit < 1 and plan.expected_profit < 0
+    assert 0 < plan.p_profit < 1 and plan.expected_profit > 0
     text = StrategySection(100).render(plan, safest_multiple(legs), min_picks=3)
     shown = plain(text)
     assert f"Probabilidade de terminar o dia com lucro: {round(100 * plan.p_profit)}%" in shown
-    assert "<b>Os complementos têm valor esperado negativo (−" in text and "mínimo de 3 apostas" in shown
+    assert "<b>Os complementos têm valor positivo, mas abaixo do mínimo exigido (+" in text
+    assert "menos de 3 apostas" in shown
     assert "não apostar" not in shown and shown.count("🔸") == 4  # 3 apostas + a nota
 
 
@@ -109,14 +110,15 @@ def test_the_boost_maximum_caps_the_stake():
     assert plan.bets[0].stake == 0.01 and plan.bets[0].listed == 0.03
 
 
-def test_without_staked_bets_the_plan_is_not_to_bet_with_the_least_bad_likely_bet():
-    legs = [leg("A", 0.62, 1.50, kind="high"), leg("B", 0.66, 1.42, kind="high"), leg("C", 0.40, 2.30, kind="high"),
+def test_without_staked_bets_the_plan_is_not_to_bet_with_the_best_likely_bet():
+    legs = [leg("A", 0.62, 1.50, kind="high"), leg("B", 0.66, 1.53, kind="high"), leg("C", 0.40, 2.30, kind="high"),
             leg("D", 0.70, 1.48, kind="high", reference=False)]
     plan = plan_day(legs, 100)
     assert plan.bets == [] and plan.mode == "nenhum"
     fun = plan.alternative
-    assert fun.mode == "diversao" and fun.bets[0].legs[0].key == "B"  # −6,3% contra −7% da A; D sem Pinnacle
-    assert fun.bets[0].stake == 0.005 and fun.expected_profit < 0
+    assert fun.mode == "diversao" and fun.bets[0].legs[0].key == "B"  # +1% (a A perde 7%); D sem Pinnacle
+    assert fun.bets[0].stake == 0.005 and fun.expected_profit > 0
+    assert plan_day(legs[:1], 100).alternative is None  # sem valor positivo, nem a opcional
     assert plan_day(legs, 100, StrategyRules(fun_stake=0)).alternative is None
     assert plan_day([], 100).alternative is None
 
@@ -192,9 +194,9 @@ def test_section_says_when_a_stake_was_halved_and_what_it_costs():
 
 
 def test_section_of_a_day_without_bets_says_not_to_bet_and_escapes_names():
-    legs = [leg("Bétis & Co <x>", 0.66, 1.42, kind="high"), leg("Estugarda", 0.62, 1.50, kind="high")]
+    legs = [leg("Bétis & Co <x>", 0.66, 1.53, kind="high"), leg("Estugarda", 0.62, 1.50, kind="high")]
     text = StrategySection(100).render(plan_day(legs, 100), safest_multiple(legs))
-    assert "não apostar" in text and "menos má" in text and "dupla mais provável" in text
+    assert "não apostar" in text and "a melhor das restantes" in text and "dupla mais provável" in text
     assert "&amp;" in text and "&lt;x&gt;" in text and tags(text) <= ALLOWED_TAGS and TelegramHtml.balanced(text)
 
 
@@ -238,17 +240,17 @@ def test_a_multiple_wins_only_when_every_leg_wins():
 
 
 def test_a_no_bet_plan_is_closed_at_once_and_its_optional_bet_is_settled():
-    fun = leg("B", 0.66, 1.42, kind="high")
+    fun = leg("B", 0.66, 1.53, kind="high")
     plan = plan_day([fun], 100)
     history = PlanHistory([])
     entry = history.record(plan, date(2026, 12, 11))
     assert entry["status"] == "settled" and entry["alternative"]["status"] == "pending"
     history.settle(picks_for([fun], ["won"]))
     assert entry["alternative"]["status"] == "settled"
-    assert entry["alternative"]["profit"] == pytest.approx(0.005 * 0.42)
+    assert entry["alternative"]["profit"] == pytest.approx(0.005 * 0.53, abs=1e-4)
     assert history.performance(date(2026, 12, 12)).days == 0  # "não apostar" fica fora do acumulado
     text = plain(StrategySection(100).evening(history.for_day(date(2026, 12, 11))))
-    assert "Estratégia do dia: não apostar" in text and "Aposta opcional (Vitória B): ✅ +0,21 €" in text
+    assert "Estratégia do dia: não apostar" in text and "Aposta opcional (Vitória B): ✅ +0,27 €" in text
 
 
 def test_evening_block_shows_the_result_and_what_was_predicted():
@@ -264,11 +266,11 @@ def test_evening_block_shows_the_result_and_what_was_predicted():
     assert "Estratégia, últimos 30 dias: 1 de 1 dias com lucro (previstos 0,6) · +0,60 €" in text
 
 
-def test_a_day_without_bets_never_claims_the_least_bad_bet_loses_when_it_has_value():
-    # a menos má tem valor (+1,5%), mas não passou as regras do dia (ex.: abaixo do valor mínimo)
+def test_a_day_without_bets_only_offers_the_optional_bet_when_it_has_value():
+    # a opcional tem valor (+1,5%), mas não passou as regras do dia (ex.: abaixo do valor mínimo)
     legs = [leg("Positivo", 0.70, 1.45, kind="high"), leg("Negativo", 0.60, 1.55, kind="high")]
     text = plain(StrategySection(100).render(plan_day(legs, 100)))
     assert "Nenhuma aposta passou as regras do dia" in text and "Nenhuma odd" not in text
     assert "ganha em média 1,5% do apostado, abaixo do valor mínimo" in text and "perde em média" not in text
     losing = plain(StrategySection(100).render(plan_day([leg("Negativo", 0.60, 1.55, kind="high")], 100)))
-    assert "perde em média 7,0% do apostado" in losing
+    assert "não apostar" in losing and "Se quiseres mesmo apostar" not in losing

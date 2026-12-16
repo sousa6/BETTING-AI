@@ -5,7 +5,8 @@ Betclic: a página de cada competição traz, embutido (estado do Angular, "ng-s
 cantos (categoria "Estatísticas") chegam por um pedido gRPC-web por jogo, sem sessão (ver grpcweb.py e
 corner_markets.py): no máximo um por jogo em cada execução e com pelo menos 2,5 s entre pedidos.
 
-Betano: a página de cada liga traz, embutido (window["initial_state"]), o Resultado Final de cada jogo. As páginas de
+Betano: a página de cada liga traz, embutido (window["initial_state"]), o Resultado Final de cada jogo; a página de cada
+jogo traz os outros mercados (ver betano_page.py). As páginas de
 desporto estão abertas no robots.txt; se o site recusar a leitura (ex.: a partir dos servidores do GitHub), a casa
 fica de fora nesse dia, sem tentar contornar a recusa.
 
@@ -26,6 +27,7 @@ from datetime import UTC, datetime
 import requests
 
 from . import grpcweb
+from .betano_page import BetanoMatchPage
 from .corner_markets import BetclicCorners
 from .http import DEFAULT_TIMEOUT
 from .markets import BetclicMatchPage, MarketBook
@@ -348,7 +350,7 @@ class FallbackBookmaker(Bookmaker):
 
 
 class Betano(Bookmaker):
-    """Odds 1X2 da Betano Portugal, lidas do estado embutido na página de cada liga."""
+    """Odds da Betano Portugal, lidas do estado embutido na página de cada liga (1X2) e de cada jogo (o resto)."""
 
     name = "Betano"
     BASE = "https://www.betano.pt"
@@ -376,6 +378,18 @@ class Betano(Bookmaker):
         except requests.RequestException as exc:
             raise BookmakerUnavailable(f"Betano recusou {path}: {exc}") from exc
         return self.parse(response.text)
+
+    def markets(self, event: OddsEvent) -> list[MarketBook]:
+        """Outros mercados do jogo, lidos da sua página (vazio se falhar ou se o jogo for de outra casa)."""
+        if event.bookmaker != self.name:
+            return []
+        try:
+            response = self.session.get(event.url, timeout=DEFAULT_TIMEOUT)
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            log.warning("Betano: mercados de %s – %s indisponíveis: %s", event.home, event.away, exc)
+            return []
+        return BetanoMatchPage(event.home, event.away).parse(response.text)
 
     def parse(self, html: str) -> list[OddsEvent]:
         """Jogos (não em direto) com as três odds do Resultado Final.

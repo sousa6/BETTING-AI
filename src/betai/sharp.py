@@ -135,6 +135,7 @@ class PinnacleOdds(OddsApiSource):
     """
 
     URL = "https://api.the-odds-api.com/v4/sports/{sport}/odds"
+    EVENTS_URL = "https://api.the-odds-api.com/v4/sports/{sport}/events"
     DRAW = "Draw"
 
     def fetch(self, sport: str, now: datetime | None = None) -> list[SharpLine]:
@@ -158,6 +159,25 @@ class PinnacleOdds(OddsApiSource):
         events = response.json()
         self._store(sport, events, now)
         return self.parse(events)
+
+    def has_games(self, sport: str, start: datetime, end: datetime) -> bool:
+        """Se a competição tem jogos que começam entre `start` e `end` (pedido grátis: não gasta créditos).
+
+        Evita pagar odds das taças, que têm jogos em poucos dias. Se o pedido falhar, devolve True (segue-se como
+        se houvesse jogos).
+        """
+        stamp = "%Y-%m-%dT%H:%M:%SZ"
+        params = {"apiKey": self.api_key, "commenceTimeFrom": start.astimezone(UTC).strftime(stamp),
+                  "commenceTimeTo": end.astimezone(UTC).strftime(stamp)}
+        try:
+            response = self.session.get(self.EVENTS_URL.format(sport=sport), params=params, timeout=DEFAULT_TIMEOUT)
+            if response.status_code != 200:
+                log.warning("The Odds API: jogos de %s recusados (%s)", sport, response.status_code)
+                return True
+            return bool(response.json())
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("The Odds API: jogos de %s indisponíveis (%s)", sport, type(exc).__name__)
+            return True
 
     def parse(self, events: list[dict]) -> list[SharpLine]:
         """Jogos com o resultado final da Pinnacle (e a linha de golos e o identificador, se houver)."""
@@ -333,6 +353,9 @@ class ImpliedGoals:
         matrix = self.matrix(lam, mu)
         home_share, away_share = self.half_time_share
         exact = {("1x2", key): p for key, p in line.result.items()}
+        result = line.result  # a hipótese dupla é a soma de dois preços da referência: também é um preço dela
+        exact |= {("dc", "1X"): result["1"] + result["X"], ("dc", "12"): result["1"] + result["2"],
+                  ("dc", "X2"): result["X"] + result["2"]}
         for point, probs in line.totals.items():
             if point % 1 == 0.5:
                 exact[("totals", f"O{point:g}")] = probs["O"]

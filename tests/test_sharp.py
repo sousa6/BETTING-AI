@@ -193,9 +193,11 @@ def test_without_reference_the_old_blend_is_used_and_flagged():
 def test_high_probability_list_uses_the_reference_probability():
     finder = ValueFinder(StakeSettings())
     reference = probs(0.64, 0.22, 0.14)
-    likely = finder.high_probability("Liga", "P1", event(odds=(1.50, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
+    likely = finder.high_probability("Liga", "P1", event(odds=(1.58, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
                                      reference=reference)
-    assert likely is not None and likely.probability == 0.64 and likely.edge == pytest.approx(0.64 * 1.5 - 1)
+    assert likely is not None and likely.probability == 0.64 and likely.edge == pytest.approx(0.64 * 1.58 - 1)
+    assert finder.high_probability("Liga", "P1", event(odds=(1.50, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
+                                   reference=reference) is None  # provável, mas a perder dinheiro (−4%)
     assert finder.high_probability("Liga", "P1", event(odds=(1.50, 4.0, 6.5)), "A", "B", probs(0.5, 0.3, 0.2),
                                    reference=probs(0.55, 0.25, 0.20)) is None
 

@@ -19,10 +19,11 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
   → cantos da Betclic (um pedido por jogo) + modelo de cantos; preço de cantos da Pinnacle só para os 3 jogos de
     maior valor aparente (ver «Cantos»)
   → preço justo: odds da Pinnacle sem margem (resultado e linha de golos, pela The Odds API)
-  → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 2% (3 a 10 apostas por dia, as de maior valor)
+  → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 2% (até 10 apostas por dia, as de maior valor)
   → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
-  → mínimo de 3 apostas por dia: se faltarem, completa com as melhores sem valor ("complemento", 0,5% da banca)
+  → com menos de 3 apostas, junta as que têm valor positivo mas abaixo de 2% ("complemento", 0,5% da banca); nenhuma
+    aposta sai sem valor esperado positivo: se não houver, o relatório diz para não apostar
   → estratégia do dia: as apostas da lista vistas em conjunto (hipótese de acabar o dia com lucro, pior e melhor caso)
   → relatório no Telegram (uma vez por dia, em várias mensagens) + registo das apostas e do plano para medir o
     resultado
@@ -47,6 +48,18 @@ O LLM lê as notícias e só pode **manter**, **reduzir a metade** ou **retirar*
 Medido a 11/12/2026 em 100 jogos: a margem da Betclic no 1X2 é de 10,6%, a da Betano 7,8% e a da Pinnacle 4,2%; a
 Betano paga mais em 3 de cada 4 seleções. Mesmo assim, só ~2% das seleções batiam a Pinnacle: dias sem apostas com
 valor são normais.
+
+### Taças e competições europeias
+A secção `cups` do `config.yaml` junta as taças (Taça de Portugal, Taça do Rei, Taça da Liga Inglesa, Taça de Inglaterra,
+Taça de Itália, Taça de França, Taça dos Países Baixos) e as três competições europeias. Regras próprias:
+- **Sem modelo**: juntam equipas de várias divisões e o football-data não as tem. Cada aposta mede-se só contra a
+  Pinnacle, em todos os mercados dos campeonatos menos os cantos (ela não os dá nas taças).
+- **Sem preço da Pinnacle não há aposta**: a The Odds API não tem a Taça de Portugal nem a dos Países Baixos; os jogos
+  delas são só contados no relatório.
+- **90 minutos**: as apostas não contam o prolongamento. O placar da ESPN conta-o, por isso um jogo com prolongamento
+  liquida-se com a soma das duas primeiras partes (`EspnScores.regular_time`).
+- **Créditos**: um pedido grátis diz se a taça tem jogos na janela; só então se pedem as odds (2 créditos, 3 no GitHub).
+- Sem backtest próprio nem CLV (o football-data não tem odds de fecho das taças).
 
 ### CLV: saber cedo se estamos a ganhar à casa
 Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
@@ -73,10 +86,10 @@ contra a Pinnacle, como o resto (sem a Pinnacle, um boost não entra). No relat�
 pessoais (precisam de sessão iniciada) e as Mega Odds da Betano (ofertas para contas novas).
 
 ### Lista "alta probabilidade"
-À parte das apostas com valor, o relatório traz até 5 apostas com hipótese ≥ 60% e odd ≥ 1,45 (de jogos sem aposta
-com valor, a de maior valor esperado de cada jogo), com o "Porquê" e o valor esperado à vista, **sem stake**: a
-margem da casa faz com que quase todas tenham valor esperado negativo (ganham mais vezes, mas perdem dinheiro a longo
-prazo). À noite aparecem à parte, com o resultado de 1 € em cada, e não entram nos totais das apostas com valor.
+À parte das apostas com valor, o relatório traz até 5 apostas com hipótese ≥ 60%, odd ≥ 1,45 e valor esperado positivo
+(de jogos sem aposta com valor, a de maior valor esperado de cada jogo), com o "Porquê" e **sem stake**: o valor fica
+abaixo do mínimo exigido. Com a margem das casas, a lista fica vazia em muitos dias. À noite aparecem à parte, com o
+resultado de 1 € em cada, e não entram nos totais das apostas com valor.
 
 ### Ordem do dia: uma só instrução, em % da banca
 Cada relatório diz exatamente o que apostar, para o histórico servir de avaliação: as apostas com stake, cada uma
@@ -125,15 +138,21 @@ lucro**, o lucro esperado, o pior e o melhor caso. Nunca contradiz a lista. O pl
   cada dia valeu cerca de −7% do apostado e a tripla −12% contra o fecho, em todas as épocas. A dupla mais provável
   de hoje aparece sempre, com os números dela, para comparar.
 
-Os complementos entram no plano com a sua stake, e a secção diz com franqueza que têm valor esperado negativo (no
-backtest perdem ~3% do apostado): só cumprem o mínimo de 3 apostas. Com `stake.fillers_staked: false` aparecem sem
-stake (como a lista "alta probabilidade"), ficam fora do plano e dos totais. Num dia sem apostas com stake, a
-estratégia é **não apostar** (a aposta opcional "menos má" só aparece com `strategy.fun_stake` > 0; desligada desde
-15/12/2026, para a ordem do dia ser uma só). O plano fica em `state/state.json` e à noite é liquidado pelas apostas (uma múltipla só ganha se todas
-as pernas ganharem): o balanço mostra o resultado, a probabilidade prevista e o acumulado de 30 dias (dias com
-lucro contra os previstos).
+Os complementos entram no plano com a sua stake, e a secção diz que o valor deles é positivo mas abaixo do mínimo. Com
+`stake.fillers_staked: false` aparecem sem stake (como a lista "alta probabilidade"), ficam fora do plano e dos
+totais. Num dia sem apostas com stake, a estratégia é **não apostar** (a aposta opcional, também de valor positivo, só
+aparece com `strategy.fun_stake` > 0; desligada desde 15/12/2026, para a ordem do dia ser uma só). O plano fica em
+`state/state.json` e à noite é liquidado pelas apostas (uma múltipla só ganha se todas as pernas ganharem): o balanço
+mostra o resultado, a probabilidade prevista e o acumulado de 30 dias (dias com lucro contra os previstos).
 
 ### Mercados
+Lidos na página de cada jogo, nas duas casas: resultado final, hipótese dupla, handicap europeu, golos do jogo, golos de
+cada equipa, ambas marcam e resultado ao intervalo; só na Betano, golos na 1.ª parte, resultado + golos e ambas
+marcam + golos; só na Betclic, cantos. A hipótese dupla é a soma de dois preços da Pinnacle (exige 2%, como o resultado);
+os que saem do ajuste exigem 5% e os combinados 8% (`combo_min_edge`). Medido em 6 000 jogos de 2019/20 a 2025/26
+(`scripts/backtest_markets.py`): a previsão e a frequência real diferem em geral menos de 5% (mais em alguns combinados, até 13% a mais). Ficam de fora os marcadores
+e o resultado exato: não há preço justo fiável para eles.
+
 O modelo dá a probabilidade de cada resultado exato (matriz de golos); cada mercado soma os resultados em que a
 seleção ganha. Ao intervalo usa-se a fração dos golos marcados na 1.ª parte (medida nos dados, à parte para a casa e
 para fora). Cada linha de cada mercado tira a sua própria margem; fica a seleção de maior valor do jogo, em todos os
@@ -277,10 +296,11 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   em `state/odds_cache.json` (repetir o relatório logo a seguir não gasta), e o relatório avisa quando restam menos
   de 60 créditos (`odds_api_low_credits`). As corridas automáticas do GitHub não gastam créditos (só o balanço da
   noite).
-- **Apostas de complemento**: para cumprir o mínimo diário (`min_picks`), entram as melhores das restantes, mesmo
-  sem valor esperado positivo. Passam pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa
-  pequena (`filler_stake`). Contam no histórico como as outras, à parte nos totais (com valor / complementos), para
-  avaliar o custo. Com `fillers_staked: false` aparecem sem stake e ficam fora dos totais e da estratégia do dia.
+- **Apostas de complemento**: com menos de `min_picks` apostas de valor, entram as melhores das restantes que tenham
+  valor esperado positivo (abaixo do mínimo exigido). Se não houver, o dia fica com menos apostas ou nenhuma. Passam
+  pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa pequena (`filler_stake`). Contam no
+  histórico como as outras, à parte nos totais (com valor / complementos), para avaliar o custo. Com `fillers_staked:
+  false` aparecem sem stake e ficam fora dos totais e da estratégia do dia.
 - **Betano**: odds 1X2 lidas da página de cada liga (`betano_path` no `config.yaml`; as páginas de desporto estão
   abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
   contornar a recusa. Os outros mercados da Betano ainda não entram.

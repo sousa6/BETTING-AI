@@ -69,12 +69,12 @@ def main(argv: list[str] | None = None) -> int:
     store = StateStore(settings.state_path)
     sources: list[Bookmaker] = [Betclic(session)]
     if settings.odds_api_key:  # a Betclic recusa os servidores do GitHub: a The Odds API é a alternativa
-        sports = {lg.betclic_id: lg.odds_api_sport for lg in settings.leagues if lg.odds_api_sport}
+        sports = {lg.betclic_id: lg.odds_api_sport for lg in settings.competitions if lg.odds_api_sport}
         sources.append(TheOddsApi(session, settings.odds_api_key, sports))
     else:
         log.info("Sem ODDS_API_KEY: só a leitura direta da Betclic, sem o preço justo da Pinnacle")
     bookmakers: list[Bookmaker] = [FallbackBookmaker(sources)]
-    if betano := {lg.betclic_id: lg.betano_path for lg in settings.leagues if lg.betano_path}:
+    if betano := {lg.betclic_id: lg.betano_path for lg in settings.competitions if lg.betano_path}:
         bookmakers.append(Betano(session, betano))
     boosts = [BetclicBoosts(session)] + ([BetanoBoosts(session)] if betano else [])
     m = settings.model

@@ -44,6 +44,12 @@ MARKET_TITLES = {
     "btts": ("🥅", "Ambas marcam"),
     "handicap": ("📐", "Margem de vitória"),
     "ht": ("⏱️", "Primeira parte"),
+    "ht_totals": ("⏱️", "Primeira parte"),
+    "home_totals": ("⚽", "Golos"),
+    "away_totals": ("⚽", "Golos"),
+    "result_totals": ("⚽", "Resultado e golos"),
+    "btts_totals": ("⚽", "Golos"),
+    "dc": ("🏟️", "Em casa e fora"),
     "corners": ("🚩", "Cantos"),
 }
 VERDICT_ICONS = {"confirm": "✅", "caution": "🟠", "avoid": "🚫"}

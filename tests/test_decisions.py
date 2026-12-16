@@ -225,7 +225,8 @@ def test_report_without_bets_and_without_bankroll():
     report = DayReport(date(2026, 12, 11), [], 20, 0, skipped=["La Liga: odds indisponíveis (Betclic)"],
                        recent=Performance(4, 3, 0.08, 0.02, 1), overall=Performance(4, 3, 0.08, 0.02, 1))
     text = plain("\n".join(ReportBuilder().build(report)))
-    assert "Ordem do dia: não apostar (0% da banca). Nenhum jogo cumpre os critérios" in text and "total" not in text
+    assert "Ordem do dia: não apostar (0% da banca). Nenhuma odd tem valor esperado positivo" in text
+    assert "total" not in text
     assert "📒 Últimos 30 dias: 3 de 4 ganhas · +2,0%" in text and "€" not in text
     assert "La Liga: odds indisponíveis (Betclic)" in text
 
@@ -261,7 +262,7 @@ def test_report_says_when_there_were_no_odds_at_all():
 def test_report_says_when_the_leagues_do_not_play_instead_of_blaming_the_odds(whole_day, when):
     """As casas responderam sem jogos no período (ex.: terça a quinta, paragem de inverno): não é uma falha."""
     text = plain("\n".join(ReportBuilder().build(DayReport(date(2026, 12, 16), [], 0, 0, whole_day=whole_day))))
-    assert f"Não há jogos das ligas seguidas {when}" in text and "Não foi possível obter odds" not in text
+    assert f"Não há jogos das competições seguidas {when}" in text and "Não foi possível obter odds" not in text
 
 
 def test_long_reports_are_split_between_bets():
@@ -423,7 +424,7 @@ def test_minimum_picks_are_completed_with_the_best_fillers():
     finder = ValueFinder(StakeSettings(min_picks=3, filler_stake=0.005))
     final = finder.finalize([bet(0.08, 0.02, home="Value")],
                             [filler("Worse", -0.04), filler("Best", 0.01), filler("Avoid", 0.03, "avoid"),
-                             filler("Value", 0.02), filler("Doubt", 0.0, "caution")])
+                             filler("Value", 0.02), filler("Doubt", 0.005, "caution"), filler("Zero", 0.0)])
     assert [b.home for b in final] == ["Value", "Best", "Doubt"]  # sem repetir o jogo nem as desaconselhadas
     assert [b.filler for b in final] == [False, True, True]
     assert [b.stake for b in final] == [0.02, 0.005, 0.0025]
@@ -437,30 +438,31 @@ def test_no_fillers_when_there_is_enough_value():
 
 def test_relaxed_selection_ignores_the_minimum_edge_but_keeps_odds_and_agreement_limits():
     finder = ValueFinder(StakeSettings())
-    fair = probs(0.50, 0.27, 0.23)  # igual ao mercado: sem valor
-    assert finder.best_bet("L", "C", event(), "a", "b", fair) is None
-    relaxed = finder.best_bet("L", "C", event(), "a", "b", fair, relaxed=True)
-    assert relaxed.filler and relaxed.edge < 0.04 and relaxed.stake == StakeSettings().filler_stake
+    fair = probs(0.50, 0.27, 0.23)  # igual ao mercado: sem valor, nem como complemento
+    assert finder.best_bet("L", "C", event(), "a", "b", fair, relaxed=True) is None
+    small = probs(0.505, 0.27, 0.225)  # +1% segundo a Pinnacle: abaixo do mínimo, mas positivo
+    assert finder.best_bet("L", "C", event(), "a", "b", fair, reference=small) is None
+    relaxed = finder.best_bet("L", "C", event(), "a", "b", fair, relaxed=True, reference=small)
+    assert relaxed.filler and 0 < relaxed.edge < 0.02 and relaxed.stake == StakeSettings().filler_stake
     blind = probs(0.95, 0.04, 0.01)  # só o "1" tem odd no intervalo, e aí o modelo discorda demasiado do mercado
     assert finder.best_bet("L", "C", event(odds=(1.45, 5.5, 9.0)), "a", "b", blind, relaxed=True) is None
 
 
-def test_daily_run_always_suggests_at_least_three_when_there_are_games(tmp_path):
+def test_daily_run_never_suggests_a_bet_without_positive_expected_value(tmp_path):
     fair_events = {32: [event("FC Porto", "CD Tondela", (1.25, 6.0, 13.0)), event("SC Braga", "Rio Ave FC")],
                    3: [event("Arsenal", "Burnley", (1.4, 4.6, 8.0)), event("Fulham", "Arsenal", (5.0, 4.0, 1.7))]}
     daily, notifier, news, store = analysis(tmp_path, fair_events)
     daily.run(NOW)
-    text = "\n".join(notifier.sent[0])
-    assert len(store.picks) >= 3
-    assert "🔸 <i>Complemento: sem o valor mínimo, stake pequena</i>" in text
-    assert len(news.calls) >= 3  # as de complemento também passam pelas notícias e pela análise
+    assert 0 < len(store.picks) < 3  # menos do que o mínimo diário: não se completa com apostas a perder
+    assert all(p["edge"] > 0 for p in store.picks)
+    assert len(news.calls) >= len(store.picks)
 
 
 def test_value_bets_are_never_dropped_for_a_small_stake():
     finder = ValueFinder(StakeSettings(min_picks=3, filler_stake=0.005, caution_factor=0.5))
     small = [bet(0.05, 0.004, "caution", home="Small1"), bet(0.045, 0.001, home="Small2")]
-    final = finder.finalize(small, [filler("NoValue", -0.04)])
-    assert [b.home for b in final] == ["Small1", "Small2", "NoValue"]
+    final = finder.finalize(small, [filler("Low", 0.01), filler("NoValue", -0.04)])
+    assert [b.home for b in final] == ["Small1", "Small2", "Low"]
     assert [b.stake for b in final] == [0.0025, 0.005, 0.005]  # mínimo = stake de complemento (× cautela)
     assert [b.filler for b in final] == [False, False, True]
 
@@ -513,7 +515,7 @@ def test_games_already_picked_from_another_odds_source_are_not_suggested_again(t
 def test_bets_already_suggested_for_the_day_count_for_the_minimum_maximum_and_exposure():
     finder = ValueFinder(StakeSettings(min_picks=3, max_picks=4, max_daily_exposure=0.05, filler_stake=0.005))
     value = [bet(0.06, 0.03, home="V1"), bet(0.05, 0.03, home="V2")]
-    fillers = [filler("F1", -0.01), filler("F2", -0.02)]
+    fillers = [filler("F1", 0.01), filler("F2", 0.005)]
     final = finder.finalize(value, fillers, already=3, already_stake=0.03)
     assert [b.home for b in final] == ["V1"]  # mínimo já cumprido; máximo 4 - 3 = 1
     assert round(sum(b.stake for b in final), 4) <= 0.02  # exposição: só sobram 2%

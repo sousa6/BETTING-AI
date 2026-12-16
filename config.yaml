@@ -45,6 +45,36 @@ leagues:
   - {name: Super League Grécia, code: G1, betclic_id: 38, news_market: el-GR,
      odds_api_sport: soccer_greece_super_league, espn_league: gre.1, betano_path: grecia/super-league-1/1636}
 
+# Taças e competições europeias: não há histórico nem modelo, e cada aposta mede-se só contra o preço da Pinnacle
+# (resultado aos 90 minutos e golos, e os mercados que se calculam a partir deles; sem cantos). code = código próprio. Sem odds_api_sport (a The Odds API não tem a
+# competição) não se sabe se uma odd tem valor: os jogos são só contados no relatório. Num dia sem jogos, uma taça não
+# gasta créditos; com jogos, ~3 por relatório no GitHub. A DFB-Pokal (soccer_germany_dfb_pokal, ger.dfb_pokal) volta
+# em fevereiro de 2027: falta o número dela na Betclic, que só se vê quando tiver jogos.
+cups:
+  - {name: Taça de Portugal, code: PT-TACA, betclic_id: 138, news_market: pt-PT,
+     espn_league: por.taca.portugal, betano_path: portugal/taca-de-portugal/17086}
+  - {name: Taça do Rei, code: ES-TACA, betclic_id: 47, news_market: es-ES,
+     odds_api_sport: soccer_spain_copa_del_rey, espn_league: esp.copa_del_rey, betano_path: espanha/taca-do-rei/10067}
+  - {name: Taça da Liga Inglesa, code: EN-EFL, betclic_id: 41, news_market: en-GB,
+     odds_api_sport: soccer_england_efl_cup, espn_league: eng.league_cup, betano_path: inglaterra/efl-cup/10215}
+  - {name: Taça de Inglaterra, code: EN-FA, betclic_id: 44, news_market: en-GB,
+     odds_api_sport: soccer_fa_cup, espn_league: eng.fa, betano_path: inglaterra/fa-cup/218}
+  - {name: Taça de Itália, code: IT-TACA, betclic_id: 50, news_market: it-IT,
+     odds_api_sport: soccer_italy_coppa_italia, espn_league: ita.coppa_italia, betano_path: italia/taca-de-italia/10815}
+  - {name: Taça de França, code: FR-TACA, betclic_id: 36, news_market: fr-FR,
+     odds_api_sport: soccer_france_coupe_de_france, espn_league: fra.coupe_de_france,
+     betano_path: franca/coupe-de-france/11963}
+  - {name: Taça dos Países Baixos, code: NL-TACA, betclic_id: 62, news_market: nl-NL,
+     espn_league: ned.cup, betano_path: paises-baixos/knvb-beker/17069}
+  - {name: Liga dos Campeões, code: EU-CL, betclic_id: 8, news_market: en-GB,
+     odds_api_sport: soccer_uefa_champs_league, espn_league: uefa.champions,
+     betano_path: liga-dos-campeoes/liga-dos-campeoes/432}
+  - {name: Liga Europa, code: EU-EL, betclic_id: 3453, news_market: en-GB,
+     odds_api_sport: soccer_uefa_europa_league, espn_league: uefa.europa, betano_path: uefa-liga-europa/liga-europa/433}
+  - {name: Liga Conferência, code: EU-ECL, betclic_id: 28946, news_market: en-GB,
+     odds_api_sport: soccer_uefa_europa_conference_league, espn_league: uefa.europa.conf,
+     betano_path: uefa-liga-conferencia/liga-conferencia/434}
+
 # Modelo de golos (Poisson + Dixon-Coles), estimado com a época atual e as anteriores.
 model:
   half_life_days: 120     # um jogo com 120 dias pesa metade de um jogo de hoje
@@ -53,7 +83,7 @@ model:
   rho: -0.08              # correção dos resultados com poucos golos (mais 0-0 e 1-1 do que o Poisson simples)
   seasons_back: 1         # épocas anteriores incluídas
 
-# Valor e gestão da banca.
+# Valor e gestão da banca. Regra de base (no código, não configurável): nenhuma aposta sai sem valor esperado positivo.
 stake:
   model_weight: 0.5       # probabilidade final = 50% modelo + 50% mercado (odds sem margem)
   min_edge: 0.02          # valor esperado mínimo contra a Pinnacle (+2%)
@@ -66,13 +96,14 @@ stake:
   max_daily_exposure: 0.10  # nunca mais de 10% da banca no total do dia
   max_picks: 10           # máximo de apostas por dia (as de maior valor esperado)
   caution_factor: 0.5     # stake das apostas com dúvidas nas notícias (metade)
-  min_picks: 3            # mínimo de apostas por dia: completa com as melhores sem o valor mínimo ("complemento")
+  min_picks: 3            # abaixo deste número, junta "complementos": valor esperado positivo mas abaixo do mínimo
+                          # (se não houver, o dia fica com menos apostas ou nenhuma)
   filler_stake: 0.005     # stake das apostas de complemento (0,5% da banca) e mínimo das apostas com valor
-  # Os complementos têm valor esperado negativo (no backtest, perdem ~3% do apostado). true = com stake (como até
-  # aqui); false = aparecem na lista sem stake, como a "alta probabilidade", e ficam fora da estratégia e dos totais.
+  # true = complementos com stake; false = aparecem na lista sem stake, como a "alta probabilidade", e ficam fora da
+  # estratégia e dos totais.
   fillers_staked: true
-  # Lista à parte "alta probabilidade" (sem stake): hipótese ≥ 60% e odd ≥ 1,45, com o valor esperado à vista
-  # (muitas vezes negativo: ganham mais vezes, mas a margem da casa faz perder a longo prazo).
+  # Lista à parte "alta probabilidade" (sem stake): hipótese ≥ 60%, odd ≥ 1,45 e valor esperado positivo
+  # (com a margem das casas, fica vazia em muitos dias).
   high_probability: 0.60
   high_probability_min_odds: 1.45
   high_probability_max: 5
@@ -82,6 +113,10 @@ stake:
   # golo da linha da Pinnacle.
   derived_min_edge: 0.05
   derived_max_edge: 0.15
+  # Combinados (resultado + golos, ambas marcam + golos): o ajuste erra mais (em geral até ~6%, mas já se viu 13% a mais em
+  # "não marcam ambas e mais de 2,5" com hipótese de 20-40%; medido por
+  # scripts/backtest_markets.py), por isso exigem mais valor.
+  combo_min_edge: 0.08
   derived_max_favourite: 0.60
   derived_max_line_distance: 1.0
   # Cantos: só com o preço de cantos da Pinnacle (sem ele, os cantos são só informação); valor mínimo de 3% e

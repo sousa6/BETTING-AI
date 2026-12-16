@@ -2,8 +2,8 @@
 
 Para um apostador casual: as apostas do dia como um todo (as mesmas da lista, com as mesmas stakes salvo quando o
 plano reduz alguma a metade, e diz porquê), a probabilidade de terminar o dia com lucro, o lucro esperado e os
-casos extremos, com cada conclusão a negrito. Diz com franqueza o que custa: os complementos têm valor esperado
-negativo e a múltipla "segura" também. Todo o texto de fora (nomes) é escapado.
+casos extremos, com cada conclusão a negrito. Diz quando um complemento tem valor positivo mas abaixo do mínimo.
+Todo o texto de fora (nomes) é escapado.
 """
 
 from __future__ import annotations
@@ -82,12 +82,8 @@ class StrategySection:
             staked = sum(b.stake for b in fillers)
             edge = sum(b.stake * b.edge for b in fillers) / staked if staked else 0.0
             minimum = f" de {min_picks}" if min_picks else ""
-            if edge < 0:
-                out.append(f"🔸 <b>Os complementos têm valor esperado negativo ({sign(edge)}{pct(abs(edge))})</b>: "
-                           f"entram para cumprir o mínimo{minimum} apostas por dia e baixam o lucro esperado.")
-            else:
-                out.append(f"🔸 <b>Os complementos não têm o valor mínimo ({sign(edge)}{pct(abs(edge))})</b>: "
-                           f"entram para cumprir o mínimo{minimum} apostas por dia.")
+            out.append(f"🔸 <b>Os complementos têm valor positivo, mas abaixo do mínimo exigido "
+                       f"({sign(edge)}{pct(abs(edge))})</b>: entram quando há menos{minimum} apostas de valor.")
         estimated = sum(not leg.reference for b in plan.bets for leg in b.legs)
         if estimated:
             out.append(f"⚖️ <i>{estimated} aposta{'s' if estimated != 1 else ''} sem odds da Pinnacle: hipótese "
@@ -149,13 +145,11 @@ class StrategySection:
         if fun := plan.alternative:
             bet = fun.bets[0]
             leg = bet.legs[0]
-            if bet.edge < 0:
-                average = f"<b>perde em média {pct(abs(bet.edge))} do apostado</b>"
-            else:
-                average = f"ganha em média {pct(bet.edge)} do apostado, abaixo do valor mínimo exigido"
+            average = f"ganha em média {pct(bet.edge)} do apostado, abaixo do valor mínimo exigido"
             blocks.append(
-                f"🎲 <i>Se quiseres mesmo apostar, a menos má:</i> <b>{escape(leg.label)}</b> ({escape(leg.match)}) · "
-                f"odd {odds(bet.odds)} na {escape(bet.bookmaker)} · <b>{self.stake(bet.stake)}</b>\n"
+                f"🎲 <i>Se quiseres mesmo apostar, a melhor das restantes:</i> <b>{escape(leg.label)}</b> "
+                f"({escape(leg.match)}) · odd {odds(bet.odds)} na {escape(bet.bookmaker)} · "
+                f"<b>{self.stake(bet.stake)}</b>\n"
                 f"      Termina o dia com lucro {pct(fun.p_profit, 0)} das vezes; {average} "
                 f"({self.money(fun.expected_profit, signed=True)}).")
         if comparison := self.comparison(double):

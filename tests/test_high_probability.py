@@ -24,11 +24,11 @@ def test_picks_the_best_value_among_likely_selections_with_enough_odds():
 def test_other_markets_count_for_the_high_probability_list():
     finder = ValueFinder(StakeSettings(max_disagreement=0.5))
     prediction = probs(0.40, 0.30, 0.30)
-    books = [MarketBook("btts", (Selection("btts", "Y", "Ambas marcam: sim", 1.5),
+    books = [MarketBook("btts", (Selection("btts", "Y", "Ambas marcam: sim", 1.6),
                                  Selection("btts", "N", "Ambas marcam: não", 2.4)))]
     prediction = type(prediction)(0.40, 0.30, 0.30, 0.5, 0.7, 1.5, 1.1, full_time={(1, 1): 0.7, (0, 0): 0.3})
     likely = finder.high_probability("Liga", "P1", event(odds=(2.5, 3.3, 2.9)), "A", "B", prediction, books)
-    assert likely.market == "btts" and likely.selection_label == "Ambas marcam: sim"
+    assert likely.edge > 0 and likely.market == "btts" and likely.selection_label == "Ambas marcam: sim"
 
 
 def test_morning_report_shows_the_list_without_stake_and_records_it_apart(tmp_path):

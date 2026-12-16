@@ -1,6 +1,7 @@
 {
  "meta": {
-  "last_report": "2026-12-12"
+  "last_report": "2026-12-16",
+  "last_evening": "2026-12-15"
  },
  "team_names": {
   "P1": {
@@ -183,6 +184,25 @@
    "Paris SG": "Paris SG",
    "Estrasburgo": "Strasbourg",
    "Le Mans UC 72": "Le Mans"
+  },
+  "G1": {
+   "Atromitos Athens": "Atromitos",
+   "AEK Athens": "AEK",
+   "Aris": "Aris",
+   "Asteras Tripoli": "Asteras Tripolis",
+   "Atromitos": "Atromitos",
+   "Iraklis": "Iraklis",
+   "Kalamata": "Kalamata",
+   "Kifisia": "Kifisia",
+   "OFI Crete": "OFI Crete",
+   "PAOK": "PAOK",
+   "Panathinaikos": "Panathinaikos",
+   "Panetolikos": "Panetolikos",
+   "Panserraikos FC": "Panserraikos",
+   "Volos NFC": "Volos NFC",
+   "Larissa FC": "Larisa",
+   "Levadiakos": "Levadeiakos",
+   "Olympiacos": "Olympiakos"
   }
  },
  "picks": [
@@ -206,7 +226,8 @@
    "kickoff": "2026-12-11T19:30:00+00:00",
    "status": "lost",
    "profit": -0.0077,
-   "score": "1-3"
+   "score": "1-3",
+   "clv": -0.0196
   },
   {
    "date": "2026-12-11",
@@ -228,7 +249,8 @@
    "kickoff": "2026-12-11T19:45:00+00:00",
    "status": "won",
    "profit": 0.0031,
-   "score": "2-3"
+   "score": "2-3",
+   "clv": -0.1188
   },
   {
    "date": "2026-12-11",
@@ -248,8 +270,10 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-12T13:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0
+   "status": "lost",
+   "profit": -0.0025,
+   "score": "3-3",
+   "clv": -0.1138
   },
   {
    "date": "2026-12-12",
@@ -270,13 +294,15 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-12T18:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.0025,
    "high": false,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.4782
+   "reference_probability": 0.4782,
+   "score": "1-2",
+   "clv": -0.05
   },
   {
    "date": "2026-12-12",
@@ -297,13 +323,15 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-12T14:30:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "won",
+   "profit": 0.0011,
    "high": false,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.684
+   "reference_probability": 0.684,
+   "score": "2-1",
+   "clv": -0.0555
   },
   {
    "date": "2026-12-12",
@@ -324,13 +352,15 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-12T20:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.0025,
    "high": false,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.6558
+   "reference_probability": 0.6558,
+   "score": "1-1",
+   "clv": 0.0263
   },
   {
    "date": "2026-12-12",
@@ -351,13 +381,15 @@
    "filler": false,
    "verdict": "caution",
    "kickoff": "2026-12-12T15:15:00+00:00",
-   "status": "pending",
+   "status": "won",
    "profit": 0.0,
    "high": true,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.606
+   "reference_probability": 0.606,
+   "score": "2-0",
+   "clv": -0.0651
   },
   {
    "date": "2026-12-12",
@@ -378,13 +410,15 @@
    "filler": false,
    "verdict": "confirm",
    "kickoff": "2026-12-12T16:15:00+00:00",
-   "status": "pending",
+   "status": "won",
    "profit": 0.0,
    "high": true,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.6704
+   "reference_probability": 0.6704,
+   "score": "2-0",
+   "clv": -0.1193
   },
   {
    "date": "2026-12-12",
@@ -405,13 +439,15 @@
    "filler": false,
    "verdict": "caution",
    "kickoff": "2026-12-12T19:45:00+00:00",
-   "status": "pending",
+   "status": "won",
    "profit": 0.0,
    "high": true,
    "bookmaker": "Betano",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.6024
+   "reference_probability": 0.6024,
+   "score": "2-1",
+   "clv": -0.0619
   },
   {
    "date": "2026-12-12",
@@ -432,13 +468,14 @@
    "filler": false,
    "verdict": "caution",
    "kickoff": "2026-12-12T19:45:00+00:00",
-   "status": "pending",
+   "status": "won",
    "profit": 0.0,
    "high": true,
    "bookmaker": "Betclic",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.637
+   "reference_probability": 0.637,
+   "score": "1-2"
   },
   {
    "date": "2026-12-12",
@@ -459,13 +496,96 @@
    "filler": false,
    "verdict": "caution",
    "kickoff": "2026-12-12T19:45:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.0,
    "high": true,
    "bookmaker": "Betclic",
    "issued_at": "2026-12-11T23:29:28.195226+00:00",
    "boosted_from": null,
-   "reference_probability": 0.6047
+   "reference_probability": 0.6047,
+   "score": "1-0"
+  },
+  {
+   "date": "2026-12-16",
+   "league": "G1",
+   "home": "Atromitos",
+   "away": "AEK",
+   "match": "Atromitos Athens - AEK Athens",
+   "event_home": "Atromitos Athens",
+   "event_away": "AEK Athens",
+   "league_name": "Super League Grécia",
+   "market": "1x2",
+   "selection": "X",
+   "selection_label": "Empate",
+   "odds": 4.65,
+   "stake": 0.005,
+   "probability": 0.1921,
+   "edge": -0.1066,
+   "filler": true,
+   "verdict": "confirm",
+   "kickoff": "2026-12-16T17:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-16T09:10:51.815301+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.1921
+  }
+ ],
+ "plans": [
+  {
+   "date": "2026-12-15",
+   "issued_at": "2026-12-15T16:13:46.282320+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-16",
+   "issued_at": "2026-12-16T09:10:51.815301+00:00",
+   "mode": "lista",
+   "p_profit": 0.1921,
+   "expected_profit": -0.00053,
+   "staked": 0.005,
+   "worst": -0.005,
+   "best": 0.0182,
+   "bets": [
+    {
+     "kind": "simples",
+     "bookmaker": "Betclic FR",
+     "odds": 4.65,
+     "stake": 0.005,
+     "listed": 0.005,
+     "status": "pending",
+     "profit": 0.0,
+     "legs": [
+      {
+       "league": "G1",
+       "home": "Atromitos",
+       "away": "AEK",
+       "market": "1x2",
+       "selection": "X",
+       "kickoff": "2026-12-16T17:00:00+00:00",
+       "label": "Empate",
+       "match": "Atromitos Athens – AEK Athens",
+       "odds": 4.65,
+       "probability": 0.1921,
+       "kind": "filler"
+      }
+     ]
+    }
+   ],
+   "status": "pending",
+   "profit": 0.0,
+   "alternative": null
   }
  ]
 }

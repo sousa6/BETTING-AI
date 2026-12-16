@@ -202,7 +202,62 @@
    "Volos NFC": "Volos NFC",
    "Larissa FC": "Larisa",
    "Levadiakos": "Levadeiakos",
-   "Olympiacos": "Olympiakos"
+   "Olympiacos": "Olympiakos",
+   "AEK Atenas": "AEK",
+   "Atromitos Atenas": "Atromitos"
+  },
+  "ES-TACA": {
+   "Reus FC Reddis": "Reus FC Reddis",
+   "Real Sociedad": "Real Sociedad",
+   "CD Castellon": "CD Castellón",
+   "Girona": "Girona",
+   "Alavés": "Alavés",
+   "CF Rayo Majadahonda": "Rayo Majadahonda",
+   "Osasuna": "CA Osasuna",
+   "Sant Andreu": "UE Sant Andreu",
+   "Valência": "Valencia",
+   "Mirandes": "CD Mirandés",
+   "Arosa SC": "Arosa",
+   "Atlético de Madrid": "Atlético Madrid",
+   "Albacete Balompie": "Albacete",
+   "Deportivo": "Deportivo La Coruña",
+   "CD Castellón": "CD Castellón",
+   "Albacete": "Albacete",
+   "Arosa": "Arosa",
+   "Atlético Madrid": "Atlético Madrid",
+   "Rayo Majadahonda": "Rayo Majadahonda",
+   "CA Osasuna": "CA Osasuna",
+   "CD Mirandés": "CD Mirandés",
+   "Deportivo La Coruña": "Deportivo La Coruña",
+   "UE Sant Andreu": "UE Sant Andreu",
+   "Valencia": "Valencia",
+   "Andorra CF": "Andorra CF",
+   "Tenerife": "Tenerife",
+   "Cádiz CF": "Cádiz CF",
+   "Sporting Gijón": "Sporting Gijón",
+   "Granada CF": "Granada CF",
+   "Athletic Bilbao": "Athletic Bilbao",
+   "Real Ávila": "Real Ávila",
+   "Real Madrid": "Real Madrid",
+   "Girona FC": "Girona",
+   "Deportivo A Coruña": "Deportivo La Coruña",
+   "Deportivo Alavés": "Alavés",
+   "FC Reddis": "Reus FC Reddis",
+   "Albacete Balompié": "Albacete"
+  },
+  "EN-EFL": {
+   "Crystal Palace": "Crystal Palace",
+   "Sunderland": "Sunderland",
+   "Liverpool": "Liverpool",
+   "Bournemouth": "Bournemouth",
+   "Fleetwood Town": "Fleetwood Town",
+   "Everton": "Everton",
+   "AFC Bournemouth": "Bournemouth"
+  },
+  "IT-TACA": {
+   "Fiorentina": "Fiorentina",
+   "Nápoles": "Napoli",
+   "Napoli": "Napoli"
   }
  },
  "picks": [
@@ -531,6 +586,33 @@
    "issued_at": "2026-12-16T09:10:51.815301+00:00",
    "boosted_from": null,
    "reference_probability": 0.1921
+  },
+  {
+   "date": "2026-12-16",
+   "league": "EN-EFL",
+   "home": "Liverpool",
+   "away": "Bournemouth",
+   "match": "Liverpool - AFC Bournemouth",
+   "event_home": "Liverpool",
+   "event_away": "AFC Bournemouth",
+   "league_name": "Taça da Liga Inglesa",
+   "market": "btts_totals",
+   "selection": "Y&O2.5",
+   "selection_label": "Ambas marcam e mais de 2,5 golos",
+   "odds": 1.82,
+   "stake": 0.0025,
+   "probability": 0.5608,
+   "edge": 0.0207,
+   "filler": true,
+   "verdict": "caution",
+   "kickoff": "2026-12-16T20:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "bookmaker": "Betano",
+   "issued_at": "2026-12-16T14:31:45.166788+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.5608
   }
  ],
  "plans": [
@@ -578,6 +660,59 @@
        "match": "Atromitos Athens – AEK Athens",
        "odds": 4.65,
        "probability": 0.1921,
+       "kind": "filler"
+      }
+     ]
+    }
+   ],
+   "status": "pending",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-16",
+   "issued_at": "2026-12-16T14:26:00.747146+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-16",
+   "issued_at": "2026-12-16T14:31:45.166788+00:00",
+   "mode": "lista",
+   "p_profit": 0.5608,
+   "expected_profit": 5e-05,
+   "staked": 0.0025,
+   "worst": -0.0025,
+   "best": 0.0021,
+   "bets": [
+    {
+     "kind": "simples",
+     "bookmaker": "Betano",
+     "odds": 1.82,
+     "stake": 0.0025,
+     "listed": 0.0025,
+     "status": "pending",
+     "profit": 0.0,
+     "legs": [
+      {
+       "league": "EN-EFL",
+       "home": "Liverpool",
+       "away": "Bournemouth",
+       "market": "btts_totals",
+       "selection": "Y&O2.5",
+       "kickoff": "2026-12-16T20:00:00+00:00",
+       "label": "Ambas marcam e mais de 2,5 golos",
+       "match": "Liverpool – AFC Bournemouth",
+       "odds": 1.82,
+       "probability": 0.5608,
        "kind": "filler"
       }
      ]

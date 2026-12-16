@@ -5,7 +5,7 @@ Betclic: a página de cada competição traz, embutido (estado do Angular, "ng-s
 cantos (categoria "Estatísticas") chegam por um pedido gRPC-web por jogo, sem sessão (ver grpcweb.py e
 corner_markets.py): no máximo um por jogo em cada execução e com pelo menos 2,5 s entre pedidos.
 
-Betano: a página de cada liga traz, embutido (window["initial_state"]), o Resultado Final de cada jogo; a página de cada
+Betano: a página de cada liga traz no seu estado (ver betano_state.py) o Resultado Final de cada jogo; a página de cada
 jogo traz os outros mercados (ver betano_page.py). As páginas de
 desporto estão abertas no robots.txt; se o site recusar a leitura (ex.: a partir dos servidores do GitHub), a casa
 fica de fora nesse dia, sem tentar contornar a recusa.
@@ -28,6 +28,7 @@ import requests
 
 from . import grpcweb
 from .betano_page import BetanoMatchPage
+from .betano_state import embedded_state, fetch_state
 from .corner_markets import BetclicCorners
 from .http import DEFAULT_TIMEOUT
 from .markets import BetclicMatchPage, MarketBook
@@ -350,12 +351,11 @@ class FallbackBookmaker(Bookmaker):
 
 
 class Betano(Bookmaker):
-    """Odds da Betano Portugal, lidas do estado embutido na página de cada liga (1X2) e de cada jogo (o resto)."""
+    """Odds da Betano Portugal, lidas do estado da página de cada liga (1X2) e de cada jogo (o resto)."""
 
     name = "Betano"
     BASE = "https://www.betano.pt"
     URL = BASE + "/sport/futebol/{path}/"
-    _STATE = re.compile(r'window\["initial_state"\]\s*=\s*(\{.*?\})\s*</script>', re.S)
 
     def __init__(self, session: requests.Session, paths: dict[int, str]) -> None:
         """Cria a fonte.
@@ -373,23 +373,21 @@ class Betano(Bookmaker):
         if not path:
             raise BookmakerUnavailable(f"Betano: liga {competition_id} sem betano_path no config")
         try:
-            response = self.session.get(self.URL.format(path=path), timeout=DEFAULT_TIMEOUT)
-            response.raise_for_status()
+            state = fetch_state(self.session, self.URL.format(path=path))
         except requests.RequestException as exc:
             raise BookmakerUnavailable(f"Betano recusou {path}: {exc}") from exc
-        return self.parse(response.text)
+        return self.parse_state(state)
 
     def markets(self, event: OddsEvent) -> list[MarketBook]:
         """Outros mercados do jogo, lidos da sua página (vazio se falhar ou se o jogo for de outra casa)."""
         if event.bookmaker != self.name:
             return []
         try:
-            response = self.session.get(event.url, timeout=DEFAULT_TIMEOUT)
-            response.raise_for_status()
+            state = fetch_state(self.session, event.url)
         except requests.RequestException as exc:
             log.warning("Betano: mercados de %s – %s indisponíveis: %s", event.home, event.away, exc)
             return []
-        return BetanoMatchPage(event.home, event.away).parse(response.text)
+        return BetanoMatchPage(event.home, event.away).parse_state(state)
 
     def parse(self, html: str) -> list[OddsEvent]:
         """Jogos (não em direto) com as três odds do Resultado Final.
@@ -397,12 +395,19 @@ class Betano(Bookmaker):
         Raises:
             BookmakerUnavailable: se a página não tiver o estado embutido.
         """
-        match = self._STATE.search(html)
-        if not match:
-            raise BookmakerUnavailable("Betano: a página não tem o estado embutido (o formato mudou?)")
+        return self.parse_state(embedded_state(html))
+
+    def parse_state(self, state: dict | None) -> list[OddsEvent]:
+        """Jogos (não em direto) com as três odds do Resultado Final, a partir do estado da página.
+
+        Raises:
+            BookmakerUnavailable: se não houver estado ou se tiver outro formato.
+        """
+        if not state:
+            raise BookmakerUnavailable("Betano: a página não tem o estado (o formato mudou?)")
         try:
-            blocks = json.loads(match.group(1))["data"]["blocks"]
-        except (KeyError, TypeError, ValueError) as exc:
+            blocks = state["data"]["blocks"]
+        except (KeyError, TypeError) as exc:
             raise BookmakerUnavailable(f"Betano: estado com formato inesperado ({exc})") from exc
         events = {e.url: e for block in blocks for game in block.get("events") or [] if (e := self._event(game))}
         return sorted(events.values(), key=lambda e: e.kickoff)

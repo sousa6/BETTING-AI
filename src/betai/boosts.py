@@ -6,7 +6,7 @@ página inicial, embutidos no estado da página:
 
 - Betclic: listas "boostedOdds" no "ng-state" (odd aumentada em "odds", a normal em "previousOdds", stake máxima em
   "maxStake"). Os "Os Meus Boosts" (fichas pessoais) precisam de sessão iniciada e ficam de fora.
-- Betano: "structureComponents.betsofday.banners" no window["initial_state"], marcados com "isEnhancedOdds" ou
+- Betano: "structureComponents.betsofday.banners" no estado da página (ver betano_state.py), com "isEnhancedOdds" ou
   "isSuperEnhancedOdds" (a odd normal em "originalPrice"). As "Mega Odds" são ofertas de boas-vindas para contas
   novas e ficam de fora.
 
@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 
 import requests
 
+from .betano_state import embedded_state, fetch_state
 from .bookmakers import OddsEvent
 from .http import DEFAULT_TIMEOUT
 
@@ -93,14 +94,18 @@ class BoostSource(ABC):
         """Boosts do resultado final ainda por jogar (lista vazia se a página falhar)."""
         if self._boosts is None:
             try:
-                response = self.session.get(self.URL, timeout=DEFAULT_TIMEOUT)
-                response.raise_for_status()
-                self._boosts = self.parse(response.text)
+                self._boosts = self._load()
             except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
                 log.warning("Boosts da %s indisponíveis: %s", self.name, exc)
                 self._boosts = []
             log.info("Boosts da %s: %d no resultado final", self.name, len(self._boosts))
         return self._boosts
+
+    def _load(self) -> list[Boost]:
+        """Descarrega a página inicial e lê os boosts."""
+        response = self.session.get(self.URL, timeout=DEFAULT_TIMEOUT)
+        response.raise_for_status()
+        return self.parse(response.text)
 
     @abstractmethod
     def parse(self, html: str) -> list[Boost]:
@@ -165,15 +170,20 @@ class BetanoBoosts(BoostSource):
 
     name = "Betano"
     URL = "https://www.betano.pt/"
-    _STATE = re.compile(r'window\["initial_state"\]\s*=\s*(\{.*?\})\s*</script>', re.S)
     MARKETS = {"resultado final", "resultado"}
 
+    def _load(self) -> list[Boost]:
+        """Lê os boosts do estado da página inicial (ver betano_state.py)."""
+        return self.parse_state(fetch_state(self.session, self.URL))
+
     def parse(self, html: str) -> list[Boost]:
+        """Boosts do estado embutido na página."""
+        return self.parse_state(embedded_state(html))
+
+    def parse_state(self, state: dict | None) -> list[Boost]:
         """Boosts do 1X2 de futebol (SuperOdds); as Mega Odds de boas-vindas ficam de fora."""
-        match = self._STATE.search(html)
-        if not match:
-            raise ValueError("Betano: página sem initial_state")
-        state = json.loads(match.group(1))
+        if not state:
+            raise ValueError("Betano: página sem estado")
         banners = (state.get("structureComponents") or state.get("data", {}).get("structureComponents") or {}) \
             .get("betsofday", {}).get("banners", [])
         return [boost for banner in banners for boost in self._boosts_of(banner)]

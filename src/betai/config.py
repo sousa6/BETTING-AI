@@ -13,19 +13,20 @@ import yaml
 class League:
     """Uma competição acompanhada: uma liga ou uma taça (`cup`).
 
-    Uma taça junta equipas de várias divisões e não tem histórico no football-data: não há modelo, e as apostas
-    medem-se só contra os preços da Pinnacle (ver DailyAnalysis._scan_cup).
+    Sem histórico no football-data (taças e algumas ligas, como a saudita) não há modelo (`has_model` False): as
+    apostas medem-se só contra os preços da Pinnacle (ver DailyAnalysis._scan_market).
 
     Attributes:
         name: Nome legível ("Liga Portugal").
-        code: Código da divisão no football-data.co.uk ("P1", "E0"); numa taça, um código próprio ("ES-TACA").
+        code: Código da divisão no football-data.co.uk ("P1", "E0"); sem modelo, um código próprio ("ES-TACA").
         betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32).
         news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
         odds_api_sport: Chave da liga na The Odds API ("soccer_epl"), usada quando a Betclic recusa a leitura.
         espn_league: Liga no placar da ESPN ("eng.1"), para os resultados do próprio dia.
         betano_path: Caminho da liga na Betano, depois de /sport/futebol/ ("portugal/primeira-liga/17083").
-        cup: True numa taça (ou competição europeia). Sem odds_api_sport não há preço da Pinnacle: os jogos só são
-            contados no relatório, nunca dão apostas.
+        cup: True numa taça (ou competição europeia): o resultado que conta é o dos 90 minutos.
+        history: False num campeonato sem histórico para o modelo (ver has_model). Sem modelo e sem
+            odds_api_sport não há preço da Pinnacle: os jogos só são contados no relatório, nunca dão apostas.
     """
 
     name: str
@@ -36,12 +37,19 @@ class League:
     espn_league: str | None = None
     betano_path: str | None = None
     cup: bool = False
+    history: bool = True
+
+    @property
+    def has_model(self) -> bool:
+        """Se há histórico para o modelo de golos (nunca numa taça)."""
+        return self.history and not self.cup
 
     @classmethod
-    def from_config(cls, raw: dict, cup: bool = False) -> League:
-        """Cria a competição a partir da sua entrada no config.yaml (secção leagues ou cups)."""
+    def from_config(cls, raw: dict, cup: bool = False, history: bool = True) -> League:
+        """Cria a competição a partir da sua entrada no config.yaml (secção leagues, market_leagues ou cups)."""
         return cls(str(raw["name"]), str(raw["code"]), int(raw["betclic_id"]), str(raw.get("news_market", "en-GB")),
-                   raw.get("odds_api_sport"), raw.get("espn_league"), raw.get("betano_path"), cup)
+                   raw.get("odds_api_sport"), raw.get("espn_league"), raw.get("betano_path"), cup,
+                   history)
 
 
 @dataclass(frozen=True)
@@ -102,7 +110,8 @@ class StrategySettings:
 class Settings:
     """Toda a configuração de uma execução.
 
-    `leagues` são os campeonatos (com modelo) e `cups` as taças (só com o preço da Pinnacle); `competitions` junta-os.
+    `leagues` são os campeonatos com modelo; `market_leagues` (campeonatos) e `cups` (taças) só têm o preço da
+    Pinnacle; `competitions` junta-os.
 
     Cantos (ver corner_screen.py): corners_enabled liga a leitura dos cantos da Betclic e o modelo de cantos;
     corners_reference_games é o máximo de jogos por execução em que se pede o preço de cantos da Pinnacle (os de
@@ -140,11 +149,12 @@ class Settings:
     llm_base_url: str | None = None
     odds_api_key: str | None = field(default=None, repr=False)
     cups: tuple[League, ...] = ()
+    market_leagues: tuple[League, ...] = ()
 
     @property
     def competitions(self) -> tuple[League, ...]:
-        """Campeonatos e taças, por esta ordem."""
-        return self.leagues + self.cups
+        """Campeonatos (com e sem modelo) e taças, por esta ordem."""
+        return self.leagues + self.market_leagues + self.cups
 
     @property
     def espn_leagues(self) -> dict[str, str]:
@@ -194,6 +204,7 @@ def load_settings(root: Path) -> Settings:
     return Settings(
         leagues=leagues,
         cups=cups,
+        market_leagues=tuple(League.from_config(x, history=False) for x in raw.get("market_leagues") or []),
         model=_section(ModelSettings, raw.get("model")),  # type: ignore[arg-type]
         stake=_section(StakeSettings, raw.get("stake")),  # type: ignore[arg-type]
         strategy=_section(StrategySettings, raw.get("strategy")),  # type: ignore[arg-type]

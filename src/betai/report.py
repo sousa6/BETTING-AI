@@ -60,7 +60,7 @@ class DayReport:
         multiple: Múltipla mais provável do dia, para comparar na estratégia (None = sem comparação).
         min_picks: Mínimo de apostas por dia (para a nota sobre os complementos).
         corners: Linha dos cantos no resumo (CornerDesk.summary; vazia = sem a linha).
-        unpriced: Jogos de taça com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
+        unpriced: Jogos com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
     """
 
     day: date
@@ -399,7 +399,7 @@ class ReportBuilder:
             head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> ❌ Não foi possível obter odds de "
                         "nenhum jogo hoje (ver avisos no fim).")
         elif not report.matches_analysed and report.unpriced:
-            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Só há jogos de taça sem preço da "
+            head.append("📋 <b>Ordem do dia: não apostar (0% da banca).</b> Só há jogos sem preço da "
                         "Pinnacle: sem ele não sabemos se a odd tem valor.")
         elif not report.matches_analysed:  # as casas responderam, mas não há jogos seguidos neste período
             when = f"a {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
@@ -411,7 +411,7 @@ class ReportBuilder:
         scope = f"de {report.day:%d/%m}" if report.whole_day else "nas próximas 24 h"
         head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
         if report.unpriced and report.matches_analysed:
-            head.append(f"<i>Mais {report.unpriced} de taça sem preço da Pinnacle (fora da análise)</i>")
+            head.append(f"<i>Mais {report.unpriced} sem preço da Pinnacle (fora da análise)</i>")
         if report.corners:
             head.append(f"<i>{escape(report.corners)}</i>")
         parts = ["\n".join(head)]

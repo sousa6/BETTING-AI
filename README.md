@@ -61,6 +61,11 @@ Taça de Itália, Taça de França, Taça dos Países Baixos) e as três competi
 - **Créditos**: um pedido grátis diz se a taça tem jogos na janela; só então se pedem as odds (2 créditos, 3 no GitHub).
 - Sem backtest próprio nem CLV (o football-data não tem odds de fecho das taças).
 
+### Ligas sem histórico
+A secção `market_leagues` do `config.yaml` junta campeonatos que o football-data não tem nos ficheiros que usamos (por
+agora a Liga Saudita). Seguem as regras das taças: sem modelo, sem CLV e sem cantos, só com o preço da Pinnacle. Para
+juntar outra bastam a chave na The Odds API, o número na Betclic, o caminho na Betano e a liga na ESPN.
+
 ### CLV: saber cedo se estamos a ganhar à casa
 Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
 (resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O football-data deixou de
@@ -301,9 +306,9 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   pela mesma análise de notícias, vêm marcadas com 🔸 e levam uma stake fixa pequena (`filler_stake`). Contam no
   histórico como as outras, à parte nos totais (com valor / complementos), para avaliar o custo. Com `fillers_staked:
   false` aparecem sem stake e ficam fora dos totais e da estratégia do dia.
-- **Betano**: odds 1X2 lidas da página de cada liga (`betano_path` no `config.yaml`; as páginas de desporto estão
+- **Betano**: odds 1X2 lidas da página de cada liga e os outros mercados da página de cada jogo (`betano_path` no `config.yaml`; as páginas de desporto estão
   abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
-  contornar a recusa. Os outros mercados da Betano ainda não entram.
+  contornar a recusa. Os dados vêm embutidos na página ou do endereço `/api/` que ela indica (`betano_state.py`).
 - Ligas: Liga Portugal, Premier League, La Liga, Serie A, Bundesliga e Ligue 1 (`leagues` no `config.yaml`).
   Para outra liga é preciso o código do football-data e o número da competição na Betclic.
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",

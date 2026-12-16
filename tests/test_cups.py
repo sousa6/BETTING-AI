@@ -88,7 +88,7 @@ def test_cup_games_without_a_pinnacle_price_are_counted_but_never_bet(tmp_path):
     daily, notifier, store = cup_analysis(tmp_path, (PORTUGAL,), {138: [VIANENSE]})
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
-    assert store.picks == [] and "Só há jogos de taça sem preço da Pinnacle" in text
+    assert store.picks == [] and "Só há jogos sem preço da Pinnacle" in text
     assert "Taça de Portugal: 1 jogo(s) sem preço da Pinnacle" in text and "Não há jogos das competições" not in text
 
 
@@ -114,7 +114,7 @@ def test_has_games_asks_the_free_endpoint_and_assumes_games_on_failure(status, p
 
 def test_the_llm_gets_the_cup_note_and_no_model_numbers(tmp_path):
     daily, _, _ = cup_analysis(tmp_path, (KING,), {47: [GIRONA]})
-    (bet,) = daily._scan_cup(KING, (NOW, NOW + timedelta(hours=24))).candidates
+    (bet,) = daily._scan_market(KING, (NOW, NOW + timedelta(hours=24))).candidates
     payload = build_payload(bet, [], {})
     assert "90 minutos" in payload["cup"]["note"] and payload["probability_source"] == "pinnacle"
     assert "model_probability_pct" not in payload and "model_expected_goals" not in payload

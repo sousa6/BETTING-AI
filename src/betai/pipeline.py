@@ -53,10 +53,11 @@ class LeagueScan:
     warnings: list[str]
     high: list[ValueBet] = field(default_factory=list)
     corners: list[CornerGame] = field(default_factory=list)
-    unpriced: int = 0  # jogos de taça sem preço da Pinnacle (fora da análise)
+    unpriced: int = 0  # jogos sem preço da Pinnacle numa competição sem modelo (fora da análise)
 
 
 CUP_NOTE = "Jogo de taça: conta o resultado aos 90 minutos, sem prolongamento nem penáltis."
+NO_MODEL_NOTE = "Liga sem histórico nos nossos dados: a probabilidade é só a da Pinnacle."
 
 
 class DailyAnalysis:
@@ -245,7 +246,7 @@ class DailyAnalysis:
         corner_games: list[CornerGame] = []
         unpriced = 0
         for league in self.settings.competitions:
-            scan = self._scan_cup(league, window) if league.cup else self._scan(league, window, today)
+            scan = self._scan(league, window, today) if league.has_model else self._scan_market(league, window)
             unpriced += scan.unpriced
             high += scan.high
             candidates += scan.candidates
@@ -405,11 +406,11 @@ class DailyAnalysis:
         return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()),
                           list(corner_games.values()))
 
-    def _scan_cup(self, league: League, window: tuple[datetime, datetime]) -> LeagueScan:
-        """Apostas de uma taça, medidas só contra os preços da Pinnacle (não há histórico para um modelo).
+    def _scan_market(self, league: League, window: tuple[datetime, datetime]) -> LeagueScan:
+        """Apostas de uma competição sem modelo (taça ou liga sem histórico), medidas só contra a Pinnacle.
 
-        Entram os mesmos mercados dos campeonatos, com as mesmas exigências, menos os cantos (a Pinnacle não os dá nas
-        taças). Os golos da 1.ª parte usam a fração média dos campeonatos. As equipas ficam com os nomes da
+        Entram os mesmos mercados dos campeonatos, com as mesmas exigências, menos os cantos (que precisam do
+        modelo). Os golos da 1.ª parte usam a fração média dos campeonatos. As equipas ficam com os nomes da
         Pinnacle. Um jogo sem preço dela é só contado (LeagueScan.unpriced): sem ele não se sabe se a odd tem valor.
         """
         sport = league.odds_api_sport
@@ -422,6 +423,7 @@ class DailyAnalysis:
         teams = sorted({name for line in lines for name in (line.home, line.away)})
         names = self._names(league, events, lines, teams) if lines else {}
         implied = ImpliedGoals(ImpliedGoals.RHO, (0.445, 0.445))
+        context = {"cup": {"note": CUP_NOTE}} if league.cup else {"no_model": {"note": NO_MODEL_NOTE}}
         picked = {(p["league"], p["home"], p["away"], p["kickoff"][:10]) for p in self.store.picks}
         pools: tuple[dict, dict, dict] = ({}, {}, {})  # valor, complemento, alta probabilidade
         best, fillers, high = pools
@@ -448,7 +450,7 @@ class DailyAnalysis:
             for pool, bet in zip(pools, found, strict=True):
                 if bet:
                     bet.prediction = None  # a "previsão" é a da própria Pinnacle: não há modelo para mostrar
-                    self._keep(pool, key, bet, {"cup": {"note": CUP_NOTE}})
+                    self._keep(pool, key, bet, dict(context))
         for pool in pools:
             for key, bet in pool.items():
                 bet.alternatives = self._alternatives(bet, offers.get(key, []))

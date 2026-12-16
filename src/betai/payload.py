@@ -23,8 +23,8 @@ LLM é instruído a não a escrever. Chaves combinadas com os outros módulos:
   ("pinnacle" ou "corners_model"), "lines": [{"market", "margin_pct", "source", "selections"}], "label",
   "confidence_label"}. Numa aposta de cantos sem a Pinnacle ("source": "corners_model") a fonte da probabilidade
   passa a "corners_model". Secção "market".
-- "cup" (pipeline._scan_cup): {"note"}, só nas taças. Não há modelo nem dados das equipas: a probabilidade do modelo
-  não vai no pedido.
+- "cup" ou "no_model" (pipeline._scan_market): {"note"}, nas taças e nas ligas sem histórico. Não há modelo nem dados
+  das equipas: a probabilidade do modelo não vai no pedido.
 - "probability_source" (opcional): sobrepõe a fonte da probabilidade ("pinnacle", "model_and_bookmaker",
   "corners_model"); não vai como bloco para o pedido.
 """
@@ -95,7 +95,8 @@ def build_payload(bet: Any, news: list[Any], market_names: dict[str, str], min_e
         "min_odds_for_value": None if bet.filler or bet.high else round((1 + required) / bet.probability, 2),
         "expected_value_pct": round(100 * bet.edge, 1),
         "market_probability_pct": None if source == "pinnacle" else round(100 * bet.market_probability, 1),
-        "model_probability_pct": None if bet.context.get("cup") else round(100 * bet.model_probability, 1),
+        "model_probability_pct": None if {"cup", "no_model"} & set(bet.context)
+        else round(100 * bet.model_probability, 1),
         "model_expected_goals": [round(bet.prediction.expected_home, 2), round(bet.prediction.expected_away, 2)]
         if bet.prediction else None,
         "is_complement": bet.filler, "is_high_probability_list": bet.high,

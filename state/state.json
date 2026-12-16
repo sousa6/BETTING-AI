@@ -1,6 +1,7 @@
 {
  "meta": {
-  "last_report": "2026-12-15"
+  "last_report": "2026-12-16",
+  "last_evening": "2026-12-15"
  },
  "team_names": {
   "P1": {
@@ -183,6 +184,25 @@
    "Paris SG": "Paris SG",
    "Estrasburgo": "Strasbourg",
    "Le Mans UC 72": "Le Mans"
+  },
+  "G1": {
+   "Atromitos Athens": "Atromitos",
+   "AEK Athens": "AEK",
+   "Aris": "Aris",
+   "Asteras Tripoli": "Asteras Tripolis",
+   "Atromitos": "Atromitos",
+   "Iraklis": "Iraklis",
+   "Kalamata": "Kalamata",
+   "Kifisia": "Kifisia",
+   "OFI Crete": "OFI Crete",
+   "PAOK": "PAOK",
+   "Panathinaikos": "Panathinaikos",
+   "Panetolikos": "Panetolikos",
+   "Panserraikos FC": "Panserraikos",
+   "Volos NFC": "Volos NFC",
+   "Larissa FC": "Larisa",
+   "Levadiakos": "Levadeiakos",
+   "Olympiacos": "Olympiakos"
   }
  },
  "picks": [
@@ -484,6 +504,33 @@
    "boosted_from": null,
    "reference_probability": 0.6047,
    "score": "1-0"
+  },
+  {
+   "date": "2026-12-16",
+   "league": "G1",
+   "home": "Atromitos",
+   "away": "AEK",
+   "match": "Atromitos Athens - AEK Athens",
+   "event_home": "Atromitos Athens",
+   "event_away": "AEK Athens",
+   "league_name": "Super League Grécia",
+   "market": "1x2",
+   "selection": "X",
+   "selection_label": "Empate",
+   "odds": 4.65,
+   "stake": 0.005,
+   "probability": 0.1921,
+   "edge": -0.1066,
+   "filler": true,
+   "verdict": "confirm",
+   "kickoff": "2026-12-16T17:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-16T09:10:51.815301+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.1921
   }
  ],
  "plans": [
@@ -498,6 +545,45 @@
    "best": 0.0,
    "bets": [],
    "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-16",
+   "issued_at": "2026-12-16T09:10:51.815301+00:00",
+   "mode": "lista",
+   "p_profit": 0.1921,
+   "expected_profit": -0.00053,
+   "staked": 0.005,
+   "worst": -0.005,
+   "best": 0.0182,
+   "bets": [
+    {
+     "kind": "simples",
+     "bookmaker": "Betclic FR",
+     "odds": 4.65,
+     "stake": 0.005,
+     "listed": 0.005,
+     "status": "pending",
+     "profit": 0.0,
+     "legs": [
+      {
+       "league": "G1",
+       "home": "Atromitos",
+       "away": "AEK",
+       "market": "1x2",
+       "selection": "X",
+       "kickoff": "2026-12-16T17:00:00+00:00",
+       "label": "Empate",
+       "match": "Atromitos Athens – AEK Athens",
+       "odds": 4.65,
+       "probability": 0.1921,
+       "kind": "filler"
+      }
+     ]
+    }
+   ],
+   "status": "pending",
    "profit": 0.0,
    "alternative": null
   }

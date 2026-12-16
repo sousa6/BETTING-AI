@@ -54,6 +54,8 @@ You receive ONE candidate bet as JSON:
 - "cup" (if present): a cup tie, possibly between teams of different divisions. There is no table, form or model data:
   do not comment on their absence. The bet counts the score after 90 minutes (no extra time or penalties). Teams often
   rotate in cups: only rotation reported in the news counts for the verdict.
+- "no_model" (if present): a league without historical data here. There is no table, form or model data: do not comment
+  on their absence.
 - "news": recent headlines ("[date · source] title — summary") or "(no recent news found)".
 
 VERDICT

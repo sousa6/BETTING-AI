@@ -45,6 +45,13 @@ leagues:
   - {name: Super League Grécia, code: G1, betclic_id: 38, news_market: el-GR,
      odds_api_sport: soccer_greece_super_league, espn_league: gre.1, betano_path: grecia/super-league-1/1636}
 
+# Campeonatos sem histórico no football-data: sem modelo, cada aposta mede-se só contra a Pinnacle, como nas taças (os
+# mesmos mercados, sem cantos). code = código próprio; odds_api_sport é obrigatório para haver apostas. Um pedido grátis
+# diz se há jogos: sem eles não se gastam créditos; com jogos, ~2 por relatório (3 no GitHub).
+market_leagues:
+  - {name: Liga Saudita, code: SA1, betclic_id: 4684, news_market: en-GB,
+     odds_api_sport: soccer_saudi_arabia_pro_league, espn_league: ksa.1, betano_path: arabia-saudita/pro-league/17766}
+
 # Taças e competições europeias: não há histórico nem modelo, e cada aposta mede-se só contra o preço da Pinnacle
 # (resultado aos 90 minutos e golos, e os mercados que se calculam a partir deles; sem cantos). code = código próprio. Sem odds_api_sport (a The Odds API não tem a
 # competição) não se sabe se uma odd tem valor: os jogos são só contados no relatório. Num dia sem jogos, uma taça não

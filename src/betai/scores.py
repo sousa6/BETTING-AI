@@ -136,6 +136,8 @@ class EspnScores:
     def find(self, league: str, kickoff: datetime, homes: list[str], aways: list[str]) -> FinalScore | None:
         """Jogo terminado que corresponde à aposta: hora de início até 3 h de diferença e nomes semelhantes.
 
+        Procura-se entre todos os jogos: se o mais parecido ainda não acabou, devolve None (e não outro já acabado).
+
         Args:
             league: Liga na ESPN ("eng.1").
             kickoff: Hora de início da aposta.
@@ -145,10 +147,10 @@ class EspnScores:
         days = {kickoff.date(), (kickoff - timedelta(hours=3)).date(), (kickoff + timedelta(hours=3)).date()}
         best, best_score = None, 0.0
         for score in (s for d in sorted(days) for s in self.day(league, d)):
-            if not score.completed or abs(score.kickoff - kickoff) > timedelta(hours=3):
+            if abs(score.kickoff - kickoff) > timedelta(hours=3):
                 continue
             home_sim = max(similarity(name, score.home) for name in homes)
             away_sim = max(similarity(name, score.away) for name in aways)
             if min(home_sim, away_sim) >= 0.4 and home_sim + away_sim > best_score:
                 best, best_score = score, home_sim + away_sim
-        return best
+        return best if best and best.completed else None

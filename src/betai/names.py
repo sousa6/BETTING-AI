@@ -17,9 +17,9 @@ from .llm import LLMClient, LLMError
 
 log = logging.getLogger(__name__)
 
-# Siglas de clube que não distinguem equipas (FC Porto ↔ Porto).
+# Siglas e artigos que não distinguem equipas (FC Porto ↔ Porto; "Al" abre quase todos os nomes sauditas).
 GENERIC_TOKENS = {"fc", "cf", "sc", "ac", "cd", "sd", "ud", "afc", "as", "ss", "us", "ssc", "sv", "vfb", "vfl", "tsg",
-                  "bv", "fsv", "club", "de", "da", "do", "of", "the", "rc", "rcd", "ca", "cp", "ogc", "losc", "1"}
+                  "bv", "fsv", "club", "de", "da", "do", "of", "the", "rc", "rcd", "ca", "cp", "ogc", "losc", "1", "al"}
 
 MAPPING_SYSTEM = """Match football team names from a bookmaker to the names used in a results database, same league.
 For each bookmaker name, answer the database name of THE SAME club, or null if none of the list is that club.

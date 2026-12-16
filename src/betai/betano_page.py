@@ -1,4 +1,4 @@
-"""Mercados da página de um jogo na Betano (estado embutido, window["initial_state"]).
+"""Mercados da página de um jogo na Betano (estado da página, ver betano_state.py).
 
 Cada mercado traz o tipo ("HCTG", "DBLC"…) e as seleções com nome, odd e linha. Só se leem os mercados que a matriz de
 resultados sabe calcular (ver markets.py), e só as linhas completas: uma linha com uma seleção em falta não deixa tirar
@@ -7,17 +7,16 @@ a margem. Os cantos da Betano não são lidos (os preços de cantos da Pinnacle 
 
 from __future__ import annotations
 
-import json
 import re
 
 from . import markets
+from .betano_state import embedded_state
 from .markets import MarketBook
 
 
 class BetanoMatchPage:
     """Lê os mercados de golos e de resultado da página de um jogo."""
 
-    _STATE = re.compile(r'window\["initial_state"\]\s*=\s*(\{.*?\})\s*</script>', re.S)
     # Tipo na Betano → mercado nosso de "mais/menos golos".
     TOTALS = {"HCTG": "totals", "OUHG": "home_totals", "OUAG": "away_totals", "OUH1": "ht_totals"}
 
@@ -28,10 +27,13 @@ class BetanoMatchPage:
 
     def parse(self, html: str) -> list[MarketBook]:
         """Todos os livros completos da página (vazio se ela não tiver o formato esperado)."""
-        found = self._STATE.search(html)
+        return self.parse_state(embedded_state(html))
+
+    def parse_state(self, state: dict | None) -> list[MarketBook]:
+        """Todos os livros completos do estado da página (vazio se não tiver o formato esperado)."""
         try:
-            raw = json.loads(found.group(1))["data"]["event"]["markets"] if found else []
-        except (KeyError, TypeError, ValueError):
+            raw = state["data"]["event"]["markets"] if state else []
+        except (KeyError, TypeError):
             return []
         books: list[MarketBook] = []
         for market in raw if isinstance(raw, list) else []:

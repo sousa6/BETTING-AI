@@ -243,7 +243,14 @@
    "Deportivo A Coruña": "Deportivo La Coruña",
    "Deportivo Alavés": "Alavés",
    "FC Reddis": "Reus FC Reddis",
-   "Albacete Balompié": "Albacete"
+   "Albacete Balompié": "Albacete",
+   "FC Andorra": "Andorra CF",
+   "Cádiz": "Cádiz CF",
+   "Sporting Gijon": "Sporting Gijón",
+   "Real Ávila CF": "Real Ávila",
+   "Granada": "Granada CF",
+   "CD Tenerife": "Tenerife",
+   "Real Avila CF": "Real Ávila"
   },
   "EN-EFL": {
    "Crystal Palace": "Crystal Palace",
@@ -252,7 +259,8 @@
    "Bournemouth": "Bournemouth",
    "Fleetwood Town": "Fleetwood Town",
    "Everton": "Everton",
-   "AFC Bournemouth": "Bournemouth"
+   "AFC Bournemouth": "Bournemouth",
+   "Fleetwood": "Fleetwood Town"
   },
   "IT-TACA": {
    "Fiorentina": "Fiorentina",
@@ -265,7 +273,13 @@
    "Al-Hilal": "Al-Hilal",
    "Abha Club": "Abha Club",
    "Al-Taawoun": "Al-Taawoun",
-   "Al-Faisaly KSA FC": "Al-Faisaly KSA FC"
+   "Al-Faisaly KSA FC": "Al-Faisaly KSA FC",
+   "Al-Hilal FC": "Al-Hilal",
+   "Al Faisaly FC": "Al-Faisaly KSA FC",
+   "Al Taawon": "Al-Taawoun",
+   "Al Taawoun": "Al-Taawoun",
+   "Al Faisaly": "Al-Faisaly KSA FC",
+   "Al-Hilal SFC": "Al-Hilal"
   },
   "EU-ECL": {
    "Inter Club d'Escaldes": "Inter Club d'Escaldes",
@@ -301,7 +315,33 @@
    "SC Braga": "SC Braga",
    "KF Egnatia": "KF Egnatia",
    "Red Star Belgrade": "Red Star Belgrade",
-   "Trabzonspor": "Trabzonspor"
+   "Trabzonspor": "Trabzonspor",
+   "Borac Banja Luka": "FK Borac Banja Luka",
+   "Atalanta": "Atalanta BC",
+   "Mjallby AIF": "Mjällby AIF",
+   "Lugano": "FC Lugano",
+   "Sint-Truidense VV": "Sint Truiden",
+   "Inter Club de Escaldes": "Inter Club d'Escaldes",
+   "CS Universitatea Craiova": "Universitatea Craiova",
+   "CSKA Sófia": "PFC CSKA Sofia",
+   "Brann": "SK Brann",
+   "Egnatia": "KF Egnatia",
+   "Panathinaikos": "Panathinaikos FC",
+   "Twente": "FC Twente Enschede",
+   "Kairat Almaty": "FC Kairat",
+   "Estrela Vermelha": "Red Star Belgrade",
+   "Copenhaga": "FC Copenhagen",
+   "Zalgiris Kaunas": "FK Kauno Žalgiris",
+   "Friburgo": "SC Freiburg",
+   "Kuopio": "KuPS Kuopio",
+   "Brighton": "Brighton and Hove Albion",
+   "FK Kauno Zalgiris": "FK Kauno Žalgiris",
+   "AFC Ajax": "Ajax",
+   "Iberia 1999": "FC Iberia 1999",
+   "FC Copenhaga": "FC Copenhagen",
+   "Nordsjælland": "FC Nordsjaelland",
+   "Kuopio PS": "KuPS Kuopio",
+   "Aarhus GF": "AGF Aarhus"
   }
  },
  "picks": [
@@ -772,6 +812,34 @@
   {
    "date": "2026-12-17",
    "issued_at": "2026-12-17T09:11:00.316781+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-17",
+   "issued_at": "2026-12-17T15:35:55.644646+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-17",
+   "issued_at": "2026-12-17T15:47:05.090124+00:00",
    "mode": "nenhum",
    "p_profit": 0.0,
    "expected_profit": 0.0,

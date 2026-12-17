@@ -29,7 +29,7 @@ def test_sharp_lines_carry_the_odds_api_event_id_also_from_the_cache(tmp_path):
     assert [line.event_id for line in lines] == ["abc123", None]
     session = FakeSession(FakeResponse(200, [with_id]))
     PinnacleOdds(session, "k", tmp_path / "cache.json").fetch("soccer_epl", NOW)
-    cached = PinnacleOdds(session, "k", tmp_path / "cache.json").fetch("soccer_epl", NOW + timedelta(minutes=30))
+    cached = PinnacleOdds(session, "k", tmp_path / "cache.json").fetch("soccer_epl", NOW + timedelta(minutes=10))
     assert cached[0].event_id == "abc123" and len(session.calls) == 1
 
 
@@ -78,16 +78,16 @@ def test_fetch_asks_the_event_endpoint_for_pinnacle_only_and_tracks_credits(tmp_
                       "oddsFormat": "decimal", "bookmakers": "pinnacle"}
 
 
-def test_fetch_answers_are_cached_for_two_hours_per_event_and_markets(tmp_path):
+def test_fetch_answers_are_cached_for_fifteen_minutes_per_event_and_markets(tmp_path):
     cache = tmp_path / "odds_cache.json"
     session = FakeSession(FakeResponse(200, EVENT, remaining="300"))
     PinnacleCorners(session, "k", cache).fetch("s", EVENT_ID, ["alternate_totals_corners"], NOW)
     again = PinnacleCorners(session, "k", cache)
-    assert again.fetch("s", EVENT_ID, ["alternate_totals_corners"], NOW + timedelta(minutes=100))
+    assert again.fetch("s", EVENT_ID, ["alternate_totals_corners"], NOW + timedelta(minutes=14))
     assert len(session.calls) == 1 and again.remaining is None  # da cache: não gastou
     again.fetch("s", EVENT_ID, ["alternate_totals_corners", "alternate_spreads_corners"], NOW)  # outros mercados
     again.fetch("s", "other", ["alternate_totals_corners"], NOW)  # outro jogo
-    again.fetch("s", EVENT_ID, ["alternate_totals_corners"], NOW + timedelta(hours=3))  # já velha
+    again.fetch("s", EVENT_ID, ["alternate_totals_corners"], NOW + timedelta(minutes=16))  # já velha
     assert len(session.calls) == 4
 
 

@@ -84,16 +84,16 @@ def test_pinnacle_fetch_asks_only_pinnacle_and_never_raises():
     assert PinnacleOdds(FakeSession(FakeResponse(401, {})), "k").fetch("soccer_epl") == []
 
 
-def test_pinnacle_answers_are_cached_for_two_hours_and_credits_are_tracked(tmp_path):
+def test_pinnacle_answers_are_cached_for_fifteen_minutes_and_credits_are_tracked(tmp_path):
     session = FakeSession(FakeResponse(200, [odds_api_event()], remaining="438"))
     source = PinnacleOdds(session, "k", tmp_path / "odds_cache.json")
     assert len(source.fetch("soccer_epl", NOW)) == 1 and source.remaining == 438
     again = PinnacleOdds(session, "k", tmp_path / "odds_cache.json")  # outra corrida, pouco depois
-    assert len(again.fetch("soccer_epl", NOW + timedelta(minutes=90))) == 1 and len(session.calls) == 1
+    assert len(again.fetch("soccer_epl", NOW + timedelta(minutes=14))) == 1 and len(session.calls) == 1
     assert again.remaining is None  # não houve pedido
-    again.fetch("soccer_epl", NOW + timedelta(hours=3))  # já velha: pede outra vez
+    again.fetch("soccer_epl", NOW + timedelta(minutes=16))  # já velha: pede outra vez
     assert len(session.calls) == 2
-    again.fetch("soccer_italy_serie_a", NOW + timedelta(hours=3))  # outra liga: pede
+    again.fetch("soccer_italy_serie_a", NOW + timedelta(minutes=16))  # outra liga: pede
     assert len(session.calls) == 3
 
 

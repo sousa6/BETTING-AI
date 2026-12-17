@@ -65,7 +65,7 @@ class OddsApiSource:
     KEEP = timedelta(days=2)
 
     def __init__(self, session: requests.Session, api_key: str, cache_path: Path | None = None,
-                 max_age: timedelta = timedelta(hours=2)) -> None:
+                 max_age: timedelta = timedelta(minutes=15)) -> None:
         """Cria a fonte.
 
         Args:

@@ -1,7 +1,7 @@
 {
  "meta": {
   "last_report": "2026-12-16",
-  "last_evening": "2026-12-15"
+  "last_evening": "2026-12-16"
  },
  "team_names": {
   "P1": {
@@ -579,13 +579,14 @@
    "filler": true,
    "verdict": "confirm",
    "kickoff": "2026-12-16T17:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.005,
    "high": false,
    "bookmaker": "Betclic FR",
    "issued_at": "2026-12-16T09:10:51.815301+00:00",
    "boosted_from": null,
-   "reference_probability": 0.1921
+   "reference_probability": 0.1921,
+   "score": "0-3"
   },
   {
    "date": "2026-12-16",
@@ -606,13 +607,14 @@
    "filler": true,
    "verdict": "caution",
    "kickoff": "2026-12-16T20:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "won",
+   "profit": 0.0021,
    "high": false,
    "bookmaker": "Betano",
    "issued_at": "2026-12-16T14:31:45.166788+00:00",
    "boosted_from": null,
-   "reference_probability": 0.5608
+   "reference_probability": 0.5608,
+   "score": "4-2"
   }
  ],
  "plans": [
@@ -646,8 +648,8 @@
      "odds": 4.65,
      "stake": 0.005,
      "listed": 0.005,
-     "status": "pending",
-     "profit": 0.0,
+     "status": "lost",
+     "profit": -0.005,
      "legs": [
       {
        "league": "G1",
@@ -665,8 +667,8 @@
      ]
     }
    ],
-   "status": "pending",
-   "profit": 0.0,
+   "status": "settled",
+   "profit": -0.005,
    "alternative": null
   },
   {
@@ -699,8 +701,8 @@
      "odds": 1.82,
      "stake": 0.0025,
      "listed": 0.0025,
-     "status": "pending",
-     "profit": 0.0,
+     "status": "won",
+     "profit": 0.0021,
      "legs": [
       {
        "league": "EN-EFL",
@@ -718,8 +720,8 @@
      ]
     }
    ],
-   "status": "pending",
-   "profit": 0.0,
+   "status": "settled",
+   "profit": 0.0021,
    "alternative": null
   }
  ]

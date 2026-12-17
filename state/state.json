@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-16",
+  "last_report": "2026-12-17",
   "last_evening": "2026-12-16"
  },
  "team_names": {
@@ -258,6 +258,50 @@
    "Fiorentina": "Fiorentina",
    "Nápoles": "Napoli",
    "Napoli": "Napoli"
+  },
+  "SA1": {
+   "Al-Riyadh": "Al-Riyadh",
+   "Al-Ittihad": "Al-Ittihad",
+   "Al-Hilal": "Al-Hilal",
+   "Abha Club": "Abha Club",
+   "Al-Taawoun": "Al-Taawoun",
+   "Al-Faisaly KSA FC": "Al-Faisaly KSA FC"
+  },
+  "EU-ECL": {
+   "Inter Club d'Escaldes": "Inter Club d'Escaldes",
+   "AGF Aarhus": "AGF Aarhus",
+   "Ajax": "Ajax",
+   "Getafe": "Getafe",
+   "Atalanta BC": "Atalanta BC",
+   "Mjällby AIF": "Mjällby AIF",
+   "Panathinaikos FC": "Panathinaikos FC",
+   "Brighton and Hove Albion": "Brighton and Hove Albion",
+   "Universitatea Craiova": "Universitatea Craiova",
+   "FC Copenhagen": "FC Copenhagen",
+   "FK Jablonec": "FK Jablonec",
+   "FC Iberia 1999": "FC Iberia 1999",
+   "FC Twente Enschede": "FC Twente Enschede",
+   "FC Kairat": "FC Kairat",
+   "FC Lugano": "FC Lugano",
+   "Sint Truiden": "Sint Truiden",
+   "FC Midtjylland": "FC Midtjylland",
+   "Hajduk Split": "Hajduk Split",
+   "FC Nordsjaelland": "FC Nordsjaelland",
+   "KuPS Kuopio": "KuPS Kuopio",
+   "PFC CSKA Sofia": "PFC CSKA Sofia",
+   "FC Thun": "FC Thun",
+   "FK Borac Banja Luka": "FK Borac Banja Luka",
+   "Riga FC": "Riga FC",
+   "FK Kauno Žalgiris": "FK Kauno Žalgiris",
+   "SC Freiburg": "SC Freiburg",
+   "Gent": "Gent",
+   "SK Brann": "SK Brann",
+   "Pafos FC": "Pafos FC",
+   "Hearts": "Hearts",
+   "SC Braga": "SC Braga",
+   "KF Egnatia": "KF Egnatia",
+   "Red Star Belgrade": "Red Star Belgrade",
+   "Trabzonspor": "Trabzonspor"
   }
  },
  "picks": [
@@ -586,7 +630,8 @@
    "issued_at": "2026-12-16T09:10:51.815301+00:00",
    "boosted_from": null,
    "reference_probability": 0.1921,
-   "score": "0-3"
+   "score": "0-3",
+   "clv": 0.5958
   },
   {
    "date": "2026-12-16",
@@ -722,6 +767,20 @@
    ],
    "status": "settled",
    "profit": 0.0021,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-17",
+   "issued_at": "2026-12-17T09:11:00.316781+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
    "alternative": null
   }
  ]

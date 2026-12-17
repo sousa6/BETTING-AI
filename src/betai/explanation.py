@@ -27,10 +27,12 @@ log = logging.getLogger(__name__)
 TELEGRAM_LIMIT = 4096
 SEPARATOR = "──────────"
 
-# Ordem de leitura: porque é aposta (preço) → o que a explica e já está no preço → o que pode mudar a decisão
+# Ordem de leitura: o que o jogo diz da aposta (leitura) → porque é aposta (preço) → o que a explica e já está no
+# preço → o que pode mudar a decisão
 # (notícias) → decisão.
-TOPIC_ORDER = ("price", "form", "market", "h2h", "tactics", "fatigue", "news", "verdict")
+TOPIC_ORDER = ("reading", "price", "form", "market", "h2h", "tactics", "fatigue", "news", "verdict")
 TITLES = {
+    "reading": ("🧠", "Leitura do jogo"),
     "price": ("💶", "Preço"),
     "form": ("📊", "Forma e adversários"),
     "h2h": ("🤝", "Confrontos diretos"),
@@ -54,9 +56,10 @@ MARKET_TITLES = {
 }
 VERDICT_ICONS = {"confirm": "✅", "caution": "🟠", "avoid": "🚫"}
 # Ao cortar para caber no orçamento: primeiro os factos/secções que menos pesam na decisão.
-TRIM_ORDER = ("tactics", "h2h", "fatigue", "market", "form", "news", "price")
+TRIM_ORDER = ("tactics", "h2h", "fatigue", "market", "form", "reading", "news", "price")
 
 MAX_FACTS = 3
+NEWS_FACTS = 4
 MAX_CONCLUSION = 220
 MAX_FACT = 200
 SMALL_COUNTS = 10  # contagens que o LLM pode fazer sobre listas dos dados (ex.: derrotas nos últimos 6)
@@ -113,7 +116,36 @@ def available_topics(payload: dict) -> set[str]:
         topics.add("fatigue")
     if [n for n in payload.get("news") or [] if n != _NO_NEWS]:
         topics.add("news")
+    if topics - {"price", "verdict"}:  # sem nada do jogo analisado, uma "leitura" seria inventada
+        topics.add("reading")
     return topics
+
+
+def coverage(payload: dict, sources: Iterable[str] = ()) -> str:
+    """O que foi consultado para a aposta e o que faltou, escrito pelo código (não depende do LLM).
+
+    Args:
+        payload: Pedido ao LLM (ver payload.py).
+        sources: Fonte de cada notícia lida.
+    """
+    topics = available_topics(payload)
+    names = {"form": "forma e golos", "h2h": "confrontos diretos", "tactics": "tática", "fatigue": "calendário"}
+    tactics = payload.get("tactics") or {}
+    pairs = {"form": (payload.get("home_team"), payload.get("away_team")),
+             "tactics": (tactics.get("home_profile"), tactics.get("away_profile"))}
+    one_sided = {topic for topic, (home, away) in pairs.items() if bool(home) != bool(away)}
+    seen = [name + (" (só de uma equipa)" if topic in one_sided else "")
+            for topic, name in names.items() if topic in topics]
+    missing = [name for topic, name in names.items() if topic not in topics]
+    sources = list(sources)
+    if sources:
+        unique = list(dict.fromkeys(sources))
+        plural = "s" if len(sources) != 1 else ""
+        seen.append(f"{len(sources)} notícia{plural} ({', '.join(unique[:4])}{'…' if len(unique) > 4 else ''})")
+    else:
+        missing.append("notícias")
+    text = f"Analisado: {', '.join(['preço', *seen])}."
+    return text + (f" Sem dados: {', '.join(missing)}." if missing else "")
 
 
 class NumberGuard:
@@ -237,7 +269,8 @@ class SectionParser:
                     self.dropped.append(f"{topic}: facto com números fora dos dados {bad}: {fact}")
                     continue
                 facts.append(_shorten(fact, MAX_FACT))
-            kept[topic] = Section(topic, _shorten(conclusion, MAX_CONCLUSION), tuple(facts[:MAX_FACTS]))
+            limit = NEWS_FACTS if topic == "news" else MAX_FACTS
+            kept[topic] = Section(topic, _shorten(conclusion, MAX_CONCLUSION), tuple(facts[:limit]))
         if self.dropped:
             log.info("Explicação: partes descartadas: %s", "; ".join(self.dropped))
         return [kept[t] for t in TOPIC_ORDER if t in kept]

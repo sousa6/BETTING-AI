@@ -98,6 +98,7 @@ class ValueBet:
         alternatives: Odd da mesma seleção nas outras casas (casa → odd), para comparar.
         required_edge: Valor mínimo que a aposta teve de cumprir (None = o min_edge das regras).
         sections: Explicação por secções do LLM (explanation.Section), validada; vazia = sem análise detalhada.
+        coverage: O que foi consultado para a análise e o que faltou (explanation.coverage).
     """
 
     league: str
@@ -126,6 +127,7 @@ class ValueBet:
     alternatives: dict[str, float] = field(default_factory=dict)
     required_edge: float | None = None
     sections: list = field(default_factory=list)
+    coverage: str = ""
 
     @property
     def selection_label(self) -> str:

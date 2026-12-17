@@ -61,6 +61,7 @@ class DayReport:
         min_picks: Mínimo de apostas por dia (para a nota sobre os complementos).
         corners: Linha dos cantos no resumo (CornerDesk.summary; vazia = sem a linha).
         unpriced: Jogos com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
+        result_only: As casas recusaram a leitura: só se viu o resultado final (1X2) de todos os jogos.
     """
 
     day: date
@@ -80,6 +81,7 @@ class DayReport:
     min_picks: int | None = None
     corners: str = ""
     unpriced: int = 0
+    result_only: bool = False
 
 
 @dataclass
@@ -291,6 +293,8 @@ class ReportBuilder:
             lines.append(tactics)
         if fatigue := self.fatigue(bet):
             lines.append(fatigue)
+        if bet.coverage:
+            lines.append(f"🔎 <i>{escape(bet.coverage)}</i>")
         return "\n".join(lines)
 
     def detailed_block(self, number: int, bet: ValueBet, day: date, icon: str | None = None,
@@ -301,10 +305,11 @@ class ReportBuilder:
             lines.append(form)
         header = "\n".join(lines)
         lead = f"\n<b>{TelegramHtml.inline(bet.analysis, bold_marks=False)}</b>" if bet.analysis and not compact else ""
-        room = TELEGRAM_LIMIT - TelegramHtml.visible_length(header + lead) - 40
+        checked = f"\n\n🔎 <i>{escape(bet.coverage)}</i>" if bet.coverage else ""
+        room = TELEGRAM_LIMIT - TelegramHtml.visible_length(header + lead + checked) - 40
         budget = max(200, min(self.compact_budget if compact else self.bet_budget, room))
         body = ExplanationRenderer(compact, budget).render(bet.sections, bet.market, bet.verdict, bet.risks)
-        return f"{header}\n\n💡 <b>Porquê</b>{lead}\n\n{body}"
+        return f"{header}\n\n💡 <b>Porquê</b>{lead}\n\n{body}{checked}"
 
     @staticmethod
     def form_line(bet: ValueBet) -> str:
@@ -412,6 +417,10 @@ class ReportBuilder:
         head.append(f"<i>{report.matches_analysed} jogos analisados {scope}</i>")
         if report.unpriced and report.matches_analysed:
             head.append(f"<i>Mais {report.unpriced} sem preço da Pinnacle (fora da análise)</i>")
+        if report.result_only:
+            head.append("⚠️ <b>Análise incompleta:</b> as casas portuguesas recusaram a leitura, por isso só se viu o "
+                        "resultado final (1X2). Golos, ambas marcam, handicap e os outros mercados ficaram por ver: "
+                        "corre o relatório no computador para os incluir.")
         if report.corners:
             head.append(f"<i>{escape(report.corners)}</i>")
         parts = ["\n".join(head)]

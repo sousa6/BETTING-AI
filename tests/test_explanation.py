@@ -95,10 +95,10 @@ def test_visible_length_counts_like_telegram():
 # ---------------------------------------------------------------- dados e números
 
 def test_available_topics_follow_the_data():
-    assert available_topics(PAYLOAD) == {"price", "verdict", "form", "market", "h2h"}
+    assert available_topics(PAYLOAD) == {"reading", "price", "verdict", "form", "market", "h2h"}
     more = PAYLOAD | {"head_to_head": [], "tactics": {"home_usual_formation": "4-3-3"}, "midweek": [{"team": "A"}],
                       "news": ["[10/12 · X] Lesão do capitão"]}
-    assert available_topics(more) == {"price", "verdict", "form", "market", "tactics", "fatigue", "news"}
+    assert available_topics(more) == {"reading", "price", "verdict", "form", "market", "tactics", "fatigue", "news"}
     assert "market" in available_topics({"corners": {"line": 9.5}})
     assert "fatigue" in available_topics({"fatigue": [{"team": "A"}]})  # sinónimo de "midweek"
 

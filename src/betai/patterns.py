@@ -22,6 +22,8 @@ class TeamPattern:
         goals_against: Média de golos sofridos por jogo.
         over25_rate: Fração de jogos com mais de 2,5 golos.
         btts_rate: Fração de jogos em que ambas marcaram.
+        blank_rate: Fração de jogos em que a equipa não marcou.
+        clean_sheet_rate: Fração de jogos em que a equipa não sofreu.
     """
 
     team: str
@@ -34,6 +36,8 @@ class TeamPattern:
     goals_against: float
     over25_rate: float
     btts_rate: float
+    blank_rate: float = 0.0
+    clean_sheet_rate: float = 0.0
 
     def as_dict(self, venue: str) -> dict:
         """Versão para o LLM e para o relatório."""
@@ -41,7 +45,9 @@ class TeamPattern:
         return {"team": self.team, "position": self.position, "played": self.played, "points": self.points,
                 "form_last_6": self.form, f"record_{venue}": f"{wins}V {draws}E {losses}D",
                 "goals_for_per_game": round(self.goals_for, 2), "goals_against_per_game": round(self.goals_against, 2),
-                "over25_pct": round(100 * self.over25_rate), "btts_pct": round(100 * self.btts_rate)}
+                "over25_pct": round(100 * self.over25_rate), "btts_pct": round(100 * self.btts_rate),
+                "failed_to_score_pct": round(100 * self.blank_rate),
+                "clean_sheet_pct": round(100 * self.clean_sheet_rate)}
 
 
 def _letter(goals_for: int, goals_against: int) -> str:
@@ -96,9 +102,12 @@ class PatternAnalyzer:
             goals_against=sum(ga for _, ga, _ in perspective) / len(games),
             over25_rate=sum(gf + ga > 2 for gf, ga, _ in perspective) / len(games),
             btts_rate=sum(gf > 0 and ga > 0 for gf, ga, _ in perspective) / len(games),
+            blank_rate=sum(gf == 0 for gf, _, _ in perspective) / len(games),
+            clean_sheet_rate=sum(ga == 0 for _, ga, _ in perspective) / len(games),
         )
 
     def head_to_head(self, home: str, away: str, limit: int = 4) -> list[str]:
-        """Últimos confrontos diretos, do mais recente para o mais antigo ("12/04/2026 Porto 2-1 Benfica")."""
+        """Últimos confrontos, do mais recente para o mais antigo ("12/04/2026 Porto 2-1 Benfica (em casa: Porto)")."""
         games = [r for r in self.history if {r.home, r.away} == {home, away}]
-        return [f"{r.day:%d/%m/%Y} {r.home} {r.home_goals}-{r.away_goals} {r.away}" for r in reversed(games[-limit:])]
+        return [f"{r.day:%d/%m/%Y} {r.home} {r.home_goals}-{r.away_goals} {r.away} (em casa: {r.home})"
+                for r in reversed(games[-limit:])]

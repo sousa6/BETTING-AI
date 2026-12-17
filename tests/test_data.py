@@ -158,7 +158,8 @@ def test_patterns_table_form_venue_and_h2h():
     assert benfica_away.venue_record == (0, 0, 1) and benfica_away.over25_rate == pytest.approx(2 / 3)
     assert benfica_away.btts_rate == pytest.approx(2 / 3)
     assert analyzer.head_to_head("Porto", "Benfica") == [
-        "22/09/2026 Benfica 0-0 Porto", "01/09/2026 Porto 2-1 Benfica", "01/03/2026 Benfica 1-0 Porto"]
+        "22/09/2026 Benfica 0-0 Porto (em casa: Benfica)", "01/09/2026 Porto 2-1 Benfica (em casa: Porto)",
+        "01/03/2026 Benfica 1-0 Porto (em casa: Benfica)"]
     assert analyzer.team("Nobody", "home") is None
     assert porto.as_dict("home")["record_home"] == "1V 0E 0D"
 

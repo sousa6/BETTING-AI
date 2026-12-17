@@ -23,8 +23,9 @@ LLM é instruído a não a escrever. Chaves combinadas com os outros módulos:
   ("pinnacle" ou "corners_model"), "lines": [{"market", "margin_pct", "source", "selections"}], "label",
   "confidence_label"}. Numa aposta de cantos sem a Pinnacle ("source": "corners_model") a fonte da probabilidade
   passa a "corners_model". Secção "market".
-- "cup" ou "no_model" (pipeline._scan_market): {"note"}, nas taças e nas ligas sem histórico. Não há modelo nem dados
-  das equipas: a probabilidade do modelo não vai no pedido.
+- "cup" ou "no_model" (pipeline._scan_market): {"note"}, nas taças e nas ligas sem histórico. Não há modelo: a
+  probabilidade dele não vai no pedido. Os outros blocos vêm da ESPN (espn_match.py), com a forma em todas as
+  competições ("scope") e, com poucos jogos conhecidos, "sample_label".
 - "probability_source" (opcional): sobrepõe a fonte da probabilidade ("pinnacle", "model_and_bookmaker",
   "corners_model"); não vai como bloco para o pedido.
 """

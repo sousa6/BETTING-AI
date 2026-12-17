@@ -14,7 +14,15 @@ from __future__ import annotations
 import json
 import logging
 
-from .explanation import NumberGuard, SectionParser, available_topics, checked_text, complete, price_fallback
+from .explanation import (
+    NumberGuard,
+    SectionParser,
+    available_topics,
+    checked_text,
+    complete,
+    coverage,
+    price_fallback,
+)
 from .llm import LLMClient, LLMError
 from .markets import MARKET_NAMES
 from .news import NewsItem
@@ -42,20 +50,24 @@ You receive ONE candidate bet as JSON:
   suspensions, rotation or motivation).
 - "home_team"/"away_team": table position, points, form of the last 6 (oldest first; V win, E draw, D defeat) with
   counts, home or away record, goals for/against per game, % of games with over 2.5 goals and with both teams
-  scoring, the last games with the opponent's level ("forte"/"médio"/"fraco", from the strength the model gives each
-  team), "points_vs_expected" (+ = more points than expected against those opponents).
-- "head_to_head": last meetings, most recent first.
+  scoring, "failed_to_score_pct"/"clean_sheet_pct" (% of games without scoring/conceding), the last games with the
+  opponent's level ("forte"/"médio"/"fraco", from the strength the model gives each
+  team), "points_vs_expected" (+ = more points than expected against those opponents). "scope" (if
+  present) = which games count; "sample_label" (if present) = quote it.
+- "head_to_head": last meetings, most recent first. In every score the home team is written first, and "(em casa: X)"
+  says whose ground it was: never place a game at the other team's ground or city.
 - "tactics" (if present): usual formations and each team's record against the opponent's type of formation or
   style, with "games" and "sample_label".
-- "midweek" (if present): each team's European or cup game in the last days ("facts": day, place, competition, days
+- "midweek" (if present): each team's last game, or last European or cup game ("facts": day, place, competition, days
   ago, how many of its usual players played 60+ minutes or the whole game) with "confidence_label".
 - "corners" (if present): corner averages and the estimate for the line, with "source" ("pinnacle" or
   "corners_model") and "confidence_label".
-- "cup" (if present): a cup tie, possibly between teams of different divisions. There is no table, form or model data:
-  do not comment on their absence. The bet counts the score after 90 minutes (no extra time or penalties). Teams often
+- "cup" (if present): a cup tie, possibly between teams of different divisions: say so when the form or goals were
+  made against weaker or stronger opposition. There is no model data: do not comment on its absence. The bet counts
+  the score after 90 minutes (no extra time or penalties). Teams often
   rotate in cups: only rotation reported in the news counts for the verdict.
-- "no_model" (if present): a league without historical data here. There is no table, form or model data: do not comment
-  on their absence.
+- "no_model" (if present): a league without historical data here. There is no model data: do not comment on its
+  absence.
 - "news": recent headlines ("[date · source] title — summary") or "(no recent news found)".
 
 VERDICT
@@ -78,6 +90,10 @@ Each section has one "conclusion": ONE short sentence (max 20 words) saying what
 it, against it, or neutral); and 1-3 "facts": short phrases (max 20 words) with the numbers from the data that
 support it. The conclusion is shown in bold by the app: plain text, no asterisks, markdown or HTML.
 Sections, in this order. Write a section ONLY when its data is present; otherwise leave it out:
+0. "reading" (when there is any team data or news): the football case for THIS selection. Combine form, goals,
+   tactics, calendar and news into one conclusion: how the game is likely to go and whether that fits the selection.
+   Facts: the 2-3 strongest findings, each starting with "A favor:" or "Contra:"; include at least one "Contra:" when
+   the data has one. Never mention the odds or the value here. If the data does not support the selection, say so.
 1. "price" (always): compare probability_pct with odds_implied_pct and say plainly whether the odds pay more than
    the chance (there is value) or less. Say where the chance comes from ("a Pinnacle, a casa de referência" or "a
    nossa estimativa"). The lines above the explanation already show the odds, the chance, the fair odds and the
@@ -93,13 +109,17 @@ Sections, in this order. Write a section ONLY when its data is present; otherwis
    model_expected_goals for goal markets; how often and by how much a team wins for a handicap; home or away record
    for a result; first halves for half-time; corner averages for corners.
 4. "h2h": the meetings, with how many there are (few meetings say little).
-5. "tactics": formations and style, and at most one record per team against the opponent's profile: if you
-   mention a record, quote its "sentence" word for word (it carries the sample_label). Describe only: never say that
-   it favours a side or helps predict the result (it was tested and does not); say it is context.
+5. "tactics": how the two formations and styles meet, in plain words, and what that suggests for THIS selection
+   (fits it, goes against it, or neutral). Use formations and style, and at most one record per team against the
+   opponent's profile: if you
+   mention a record, quote its "sentence" word for word (it carries the sample_label). This is a reading of
+   the game, already in the odds: never say that it raises the chance or predicts the result (tested: it does not).
 6. "fatigue": the midweek games from "midweek" (day, place, competition, days ago, usual players who played); always
    quote the confidence_label. Never write that a team "will be tired" or "will rotate", nor how many players will be
    rested; context only unless the news reports rotation or absences.
-7. "news": injuries, suspensions, line-ups, rotation. If there are news but none of this, say so in the conclusion.
+7. "news": injuries, suspensions, line-ups, rotation: up to 4 facts, each naming the player or decision, the team and
+   what it means for the bet, and ending with the source and date, e.g. "(Marca, 16/12)". If there are news but none
+   of this, say so in the conclusion.
    Leave it out only when the news is "(no recent news found)".
 8. "verdict" (always): the decision in plain words ("Mantém-se: …", "Com dúvidas: …", "Desaconselhada: …") and its
    reason (the news). If the news is "(no recent news found)", say that no recent news was found, so absences could
@@ -116,10 +136,10 @@ FACTS
 
 Reply with JSON:
 {"verdict": "confirm"|"caution"|"avoid",
- "summary": "one short sentence in pt-PT: the main reason for the bet",
- "sections": [{"topic": "price"|"form"|"market"|"h2h"|"tactics"|"fatigue"|"news"|"verdict",
+ "summary": "one short sentence in pt-PT: the main football reason for the bet, not the price",
+ "sections": [{"topic": "reading"|"price"|"form"|"market"|"h2h"|"tactics"|"fatigue"|"news"|"verdict",
                "conclusion": "one short sentence in pt-PT",
-               "facts": ["short fact with numbers in pt-PT", ...]}],  // 1-3 facts; none in "verdict"
+               "facts": ["short fact with numbers in pt-PT", ...]}],  // 1-3 facts (news: up to 4); none in "verdict"
  "risks": ["short risk in pt-PT, max 8 words", ...]}  // 0-2: about the match (absences, doubts, a pattern against
                                                       // the bet), not the price"""
 
@@ -148,6 +168,7 @@ class BetAnalyst:
         pelo código.
         """
         payload = build_payload(bet, news, MARKET_NAMES, self.min_edge)
+        bet.coverage = coverage(payload, [n.source for n in news])
         try:
             answer = self.llm.json(ANALYSIS_SYSTEM, json.dumps(payload, ensure_ascii=False))
         except LLMError as exc:

@@ -20,7 +20,8 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
     maior valor aparente (ver «Cantos»)
   → preço justo: odds da Pinnacle sem margem (resultado e linha de golos, pela The Odds API)
   → valor: probabilidade da Pinnacle × melhor odd − 1 ≥ 2% (até 10 apostas por dia, as de maior valor)
-  → as 13 melhores candidatas: notícias do jogo (Bing News) + análise do LLM (confirma, reduz ou retira)
+  → as 13 melhores candidatas: notícias do jogo e das ausências de cada equipa (Bing News), contexto da ESPN nos jogos
+    sem histórico (ver «Contexto das taças e ligas sem histórico») + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → com menos de 3 apostas, junta as que têm valor positivo mas abaixo de 2% ("complemento", 0,5% da banca); nenhuma
     aposta sai sem valor esperado positivo: se não houver, o relatório diz para não apostar
@@ -66,6 +67,14 @@ A secção `market_leagues` do `config.yaml` junta campeonatos que o football-da
 agora a Liga Saudita). Seguem as regras das taças: sem modelo, sem CLV e sem cantos, só com o preço da Pinnacle. Para
 juntar outra bastam a chave na The Odds API, o número na Betclic, o caminho na Betano e a liga na ESPN.
 
+### Contexto das taças e ligas sem histórico
+Sem dados do football-data, a explicação destas apostas só podia falar do preço. `src/betai/espn_match.py` lê na ESPN,
+só para as apostas que vão a análise: a forma e os golos nas competições da época que a ESPN tem (sem particulares), a
+tabela
+(só se as duas equipas estiverem na mesma), os confrontos diretos, a formação e a posse dos últimos 5 jogos e o último
+jogo de cada equipa. São ~14 pedidos grátis por jogo, até 400 por execução. O jogo é encontrado pela hora e pelos
+nomes; em caso de dúvida, fica sem contexto. É só explicação: não muda a probabilidade, o valor nem a stake.
+
 ### CLV: saber cedo se estamos a ganhar à casa
 Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
 (resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O football-data deixou de
@@ -109,14 +118,15 @@ assume que a ordem foi seguida tal e qual.
 Sai em várias mensagens (1 s entre elas; só a primeira faz som):
 1. **Resumo**: a **ordem do dia** («📋 Ordem do dia: 3 apostas · total 1,77% da banca», ou «não apostar (0% da
    banca)»), uma linha por aposta (jogo, hora, seleção, odd, stake em % da banca com 2 casas) e a lista "alta
-   probabilidade" (não apostar: só para comparação).
+   probabilidade" (não apostar: só para comparação). Se as casas recusarem a leitura (GitHub) e só se vir o 1X2, diz
+   «⚠️ Análise incompleta».
 2. **Uma mensagem por aposta**: o essencial em destaque (jogo, aposta, odd, casa, stake, hipótese, odd justa e odd
-   mínima, forma) e o **Porquê** detalhado, por secções: 💶 preço, 📊 forma e adversários, padrões do mercado da
+   mínima, forma) e o **Porquê** detalhado, por secções: 🧠 leitura do jogo (a favor e contra a seleção), 💶 preço, 📊 forma e adversários, padrões do mercado da
    aposta (casa/fora, golos, margem de vitória, primeira parte ou cantos), 🤝 confrontos diretos, 🧩 tática, 🔋
    calendário e cansaço, 📰 notícias e o veredicto. Cada secção tem **uma conclusão a negrito** e 1–3 factos com os
    números que a sustentam. Uma secção só aparece se houver dados para ela; um padrão contra a aposta é dito, não
    escondido; tática, forma e calendário são explicação (já estão no preço da Pinnacle), só as notícias podem mudar
-   o veredicto.
+   o veredicto. No fim, a linha 🔎 diz o que foi analisado e o que faltou (escrita pelo código, não pelo LLM).
 3. **Alta probabilidade**: os blocos da lista, mais curtos (um facto por secção).
 4. **Fim**: a estratégia do dia (ver abaixo), os jogos retirados pelas notícias, o acumulado, os avisos e o aviso
    legal.

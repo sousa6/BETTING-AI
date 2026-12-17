@@ -51,6 +51,7 @@ class OddsEvent:
         url: Página do jogo.
         boosted: Nas cópias com odd aumentada (ver boosts.py): odd normal da seleção aumentada ({"1": 1,62}).
         max_stake: Aposta máxima do boost, em euros (None = sem limite indicado).
+        result_only: A fonte só dá o resultado final (The Odds API): os outros mercados do jogo ficam por ver.
     """
 
     bookmaker: str
@@ -61,6 +62,7 @@ class OddsEvent:
     url: str
     boosted: dict[str, float] = field(default_factory=dict)
     max_stake: float | None = None
+    result_only: bool = False
 
 
 class BookmakerUnavailable(RuntimeError):
@@ -312,7 +314,7 @@ class TheOddsApi(Bookmaker):
             except (KeyError, TypeError, ValueError):
                 continue
             if all(o > 1 for o in odds.values()):
-                result.append(OddsEvent(self.name, kickoff, home, away, odds, url))
+                result.append(OddsEvent(self.name, kickoff, home, away, odds, url, result_only=True))
         return sorted(result, key=lambda e: e.kickoff)
 
 

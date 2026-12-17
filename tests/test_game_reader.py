@@ -3,9 +3,10 @@
 from datetime import date, timedelta
 
 import pytest
-from test_cups import GIRONA, KING, MIRANDES, cup_analysis
+from test_cups import GIRONA, KING, MIRANDES, PORTUGAL, VIANENSE, cup_analysis
 from test_decisions import NOW, ScriptedLLM
 from test_espn_match import FakeEspn
+from test_sharp import Book, named
 
 from betai.espn_match import EspnMatchContext
 from betai.game_reader import GameBrief, GameReader
@@ -127,3 +128,17 @@ def test_style_reuses_the_requests_of_the_match_context():
     count = len(client.calls)
     assert context.style(fixture, GIRONA.kickoff, "Girona FC", "Deportivo Alavés") == {}  # resumos sem as equipas
     assert len(client.calls) == count
+
+
+def test_games_without_a_pinnacle_price_are_read_once_with_the_odds_of_both_houses(tmp_path):
+    daily, notifier, store = cup_analysis(tmp_path, (PORTUGAL,), {138: [VIANENSE]})
+    other = Book("Betclic", {138: [named("Betclic", "Vianense", "CD Mafra", (2.60, 2.8, 2.2))]})
+    other.markets = other.corner_markets = lambda event: []
+    daily.bookmakers.append(other)
+    daily.reader = GameReader(ScriptedLLM(ANSWER))
+    daily.news.for_match = lambda *args: [NewsItem("X lesionado", "", "Record", NOW)]
+    assert daily.run(NOW) is True
+    text = plain("\n".join(notifier.sent[0]))
+    assert text.count("⚽") == 1 and "1: 2,60 (Betclic) · X: 2,90 (Betano) · 2: 2,30 (Betano)" in text
+    assert "sem Pinnacle não se avalia o valor" in text and "não apostar (0% da banca)" in text
+    assert store.picks == [] and store.readings[0]["reference"] is None

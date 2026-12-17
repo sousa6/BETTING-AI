@@ -16,7 +16,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .bookmakers import OddsEvent
+from .bookmakers import SELECTIONS, OddsEvent
 from .config import League
 from .explanation import NumberGuard, checked_text
 from .llm import LLMClient, LLMError
@@ -24,6 +24,7 @@ from .model import Probabilities
 from .news import NewsItem
 from .payload import NO_NEWS, context_blocks
 from .style import measured_words
+from .value import fair_probabilities
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +83,7 @@ class GameBrief:
         reference: Probabilidades da Pinnacle (None sem preço).
         context: Blocos do contexto (ver payload.py) e "style" (ver style.py).
         news: Notícias do jogo.
+        offers: Odds do resultado final em cada casa (sem boosts).
     """
 
     league: League
@@ -91,6 +93,21 @@ class GameBrief:
     reference: Probabilities | None = None
     context: dict = field(default_factory=dict)
     news: list[NewsItem] = field(default_factory=list)
+    offers: list[OddsEvent] = field(default_factory=list)
+
+    @property
+    def chances(self) -> dict[str, float]:
+        """Hipótese de cada resultado: a da Pinnacle ou, sem ela, a média das casas sem margem (só informação: com o
+        preço das próprias casas não se sabe se uma odd tem valor)."""
+        if self.reference:
+            return {"1": self.reference.home, "X": self.reference.draw, "2": self.reference.away}
+        fair = [fair_probabilities(offer.odds) for offer in self.offers]
+        return {k: sum(f[k] for f in fair) / len(fair) for k in SELECTIONS} if fair else {}
+
+    @property
+    def best_odds(self) -> dict[str, tuple[float, str]]:
+        """Melhor odd de cada resultado e a casa que a paga."""
+        return {k: max((o.odds[k], o.bookmaker) for o in self.offers) for k in SELECTIONS} if self.offers else {}
 
     @property
     def key(self) -> tuple[str, str, str]:

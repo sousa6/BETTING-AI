@@ -78,6 +78,8 @@ nomes; em caso de dúvida, fica sem contexto. É só explicação: não muda a p
 ### Leitura de todos os jogos analisados
 Cada jogo analisado, **com ou sem aposta**, leva uma leitura curta no relatório (`src/betai/game_reader.py`): construção e
 pressão, transições, bolas paradas, jogadores, ausências e o encaixe (o guião provável e o que o pode mudar).
+- **Odds**: a melhor de cada resultado na Betclic e na Betano. Os jogos sem preço da Pinnacle (ex.: Taça de Portugal)
+  também entram, com a hipótese média das casas sem margem; não são apostas, porque falta o preço que diz se há valor.
 - **Dados** (`src/betai/style.py`): os últimos 5 jogos de cada equipa na ESPN. As estatísticas dão a posse, os passes,
   as bolas longas e os jogadores; os comentários dão os remates em contra-ataque, de bola parada e de cabeça, e as
   faltas no meio-campo adversário. Há ligas sem comentários: o bloco diz então que faltam as transições.

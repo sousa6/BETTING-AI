@@ -504,6 +504,11 @@ class ReportBuilder:
         event = reading.brief.event
         lines = [f"⚽ <b>{escape(event.home)} – {escape(event.away)}</b>",
                  f"🏆 {escape(reading.brief.league.name)} · {self.when(event, day)}"]
+        if odds := reading.brief.best_odds:
+            lines.append("💶 " + " · ".join(f"{k}: {_odds(o)} ({escape(house)})" for k, (o, house) in odds.items()))
+            source = "Pinnacle" if reading.brief.reference else "média das casas; sem Pinnacle não se avalia o valor"
+            chances = " · ".join(f"{k} {_pct(p, 0)}" for k, p in reading.brief.chances.items())
+            lines.append(f"📈 Hipótese: {chances} <i>({source})</i>")
         lines += [f"<b>{READING_TITLES[topic]}:</b> {escape(text)}" for topic, text in reading.sections.items()]
         if reading.missing:
             lines.append(f"<i>Sem dados: {', '.join(reading.missing)}</i>")

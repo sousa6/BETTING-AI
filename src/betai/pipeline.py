@@ -27,7 +27,7 @@ from .formations import EspnFormations
 from .game_reader import GameBrief, GameReader, GameReading
 from .markets import MarketBook, is_corner
 from .model import FittedModel, PoissonModel, Probabilities
-from .names import TeamMatcher
+from .names import TeamMatcher, similarity
 from .news import NewsItem, NewsSearch
 from .notifier import Notifier
 from .patterns import PatternAnalyzer
@@ -59,6 +59,7 @@ class LeagueScan:
 
 
 CUP_NOTE = "Jogo de taça: conta o resultado aos 90 minutos, sem prolongamento nem penáltis."
+SAME_TEAM = 0.6  # semelhança mínima dos nomes de duas casas para ser a mesma equipa
 NO_MODEL_NOTE = "Liga sem histórico nos nossos dados: a probabilidade é só a da Pinnacle."
 
 
@@ -400,7 +401,7 @@ class DailyAnalysis:
             prediction, books = self._add_corners(corner_fit, league, event, home, away, prediction, reference, books,
                                                   context, self._match_line(lines, names, home, away, event.kickoff),
                                                   corner_games)
-            self._games.setdefault((league.code, *key), GameBrief(league, event, home, away, reference, context))
+            self._note_game(GameBrief(league, event, home, away, reference, context))
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
                                                        books, reference)) is not None:
                 self._keep(high, key, likely, context)
@@ -451,14 +452,14 @@ class DailyAnalysis:
             if line is None:
                 if not event.boosted:
                     unpriced.setdefault(event.bookmaker, set()).add((event.kickoff, event.home))
+                    self._note_game(GameBrief(league, event, event.home, event.away, None, dict(context)))
                 continue
             if (league.code, home, away, event.kickoff.date().isoformat()) in picked:
                 continue
             key = (home, away)
             offers.setdefault(key, []).append(event)
             reference = references.setdefault(key, implied.probabilities(line))
-            self._games.setdefault((league.code, *key),
-                                   GameBrief(league, event, home, away, reference, dict(context)))
+            self._note_game(GameBrief(league, event, home, away, reference, dict(context)))
             books = self._books(event)
             args = (league.name, league.code, event, home, away, reference)
             found = (self.finder.best_bet(*args, False, books, reference),
@@ -656,6 +657,22 @@ class DailyAnalysis:
                 avoided.append(f"{bet.event.home} – {bet.event.away} ({bet.selection_label}): {reason}")
             reviewed.append(bet)
         return reviewed, avoided
+
+    def _note_game(self, brief: GameBrief) -> None:
+        """Guarda o jogo para a leitura e junta-lhe as odds de cada casa.
+
+        Sem preço da Pinnacle os nomes são os de cada casa ("SC Braga", "Braga"): é o mesmo jogo se a hora for a mesma e
+        os nomes das duas equipas forem parecidos.
+        """
+        known = self._games.get(brief.key)
+        if known is None and brief.reference is None:
+            known = next((g for g in self._games.values() if g.league == brief.league and g.reference is None
+                          and g.event.kickoff == brief.event.kickoff
+                          and min(similarity(g.home, brief.home), similarity(g.away, brief.away)) >= SAME_TEAM), None)
+        if known is None:
+            known = self._games[brief.key] = brief
+        if not brief.event.boosted:
+            known.offers.append(brief.event)
 
     def _match_news(self, home: str, away: str, league: League | None, now: datetime) -> list[NewsItem]:
         """Notícias do jogo, pedidas uma só vez por execução (servem a leitura do jogo e a análise da aposta)."""

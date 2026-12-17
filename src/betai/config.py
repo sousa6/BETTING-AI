@@ -143,6 +143,10 @@ class Settings:
     corners_reference_games: int = 3
     corners_reference_markets: tuple[str, ...] = ("alternate_totals_corners",)
     corners_screen_edge: float = 0.0
+    readings_enabled: bool = True
+    readings_max_games: int = 60
+    readings_workers: int = 8
+    espn_context_budget: int = 1000
     telegram_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
@@ -229,6 +233,10 @@ def load_settings(root: Path) -> Settings:
         corners_reference_markets=tuple(str(m) for m in raw.get("corners_reference_markets",
                                                                 ("alternate_totals_corners",)) or ()),
         corners_screen_edge=float(raw.get("corners_screen_edge", 0.0)),
+        readings_enabled=bool(raw.get("readings_enabled", True)),
+        readings_max_games=int(raw.get("readings_max_games", 60)),
+        readings_workers=int(raw.get("readings_workers", 8)),
+        espn_context_budget=int(raw.get("espn_context_budget", 1000)),
         telegram_token=env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=env("TELEGRAM_CHAT_ID"),
         llm_api_key=env("LLM_API_KEY"),

@@ -159,6 +159,12 @@ strategy:
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham
 news_max_age_hours: 72
 
+# Leitura de todos os jogos analisados, com ou sem aposta (estilo, encaixe, transições, jogadores, ausências).
+readings_enabled: true
+readings_max_games: 60    # por hora de início; cada jogo é um pedido ao LLM
+readings_workers: 8       # pedidos ao LLM em simultâneo (cada um demora mais de um minuto)
+espn_context_budget: 1000 # pedidos à ESPN por execução para o contexto dos jogos (~14 por jogo)
+
 # Modelo LLM (o mesmo do U23 Scout); pode ser sobreposto pelas variáveis LLM_MODEL e LLM_REASONING_EFFORT.
 llm_model: "gpt-6-luna"
 llm_reasoning_effort: "xhigh"

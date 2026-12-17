@@ -25,7 +25,7 @@ from .value import ValueBet
 
 
 class StateStore:
-    """Ficheiro JSON com o estado: meta (último relatório), nomes das equipas, apostas e planos do dia."""
+    """Ficheiro JSON com o estado: meta (último relatório), nomes das equipas, apostas, planos do dia e leituras."""
 
     def __init__(self, path: Path) -> None:
         """Lê o estado (vazio se o ficheiro não existir)."""
@@ -35,11 +35,21 @@ class StateStore:
         self.team_names: dict = data.get("team_names", {})
         self.picks: list[dict] = data.get("picks", [])
         self.plans: list[dict] = data.get("plans", [])
+        self.readings: list[dict] = data.get("readings", [])
+
+    def record_readings(self, entries: list[dict]) -> None:
+        """Guarda as leituras (game_reader.GameReading.as_record); uma nova do mesmo jogo substitui a antiga."""
+        def key(entry: dict) -> tuple:
+            return entry["league"], entry["home"], entry["away"], entry["kickoff"][:10]
+
+        fresh = {key(e) for e in entries}
+        self.readings[:] = [r for r in self.readings if key(r) not in fresh] + entries
 
     def save(self) -> None:
         """Grava o estado."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        data = {"meta": self.meta, "team_names": self.team_names, "picks": self.picks, "plans": self.plans}
+        data = {"meta": self.meta, "team_names": self.team_names, "picks": self.picks, "plans": self.plans,
+                "readings": self.readings}
         self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

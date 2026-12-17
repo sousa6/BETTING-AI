@@ -110,7 +110,7 @@ def available_topics(payload: dict) -> set[str]:
         topics.add("market")
     if payload.get("head_to_head"):
         topics.add("h2h")
-    if payload.get("tactics"):
+    if payload.get("tactics") or payload.get("style"):
         topics.add("tactics")
     if payload.get("midweek") or payload.get("fatigue"):
         topics.add("fatigue")

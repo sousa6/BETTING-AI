@@ -23,6 +23,7 @@ from .espn import EspnClient
 from .fatigue import PRICE_NOTE
 from .formations import summary_stats
 from .names import similarity
+from .style import side_game, style_block
 from .tactics import TacticsAnalyzer, TeamGame
 
 log = logging.getLogger(__name__)
@@ -250,6 +251,22 @@ class EspnMatchContext:
         if calendar := {side: self._last_game(labels[side], games[-1], kickoff)
                         for side, games in played.items() if games}:
             out["midweek"] = calendar | {"note": PRICE_NOTE}
+        return out
+
+    def style(self, fixture: Fixture, kickoff: datetime, home: str, away: str) -> dict:
+        """Estilo medido das duas equipas nos últimos jogos ({"home", "away"}, só as que têm dados; ver style.py).
+
+        Usa os mesmos resumos do bloco "tactics" (guardados em memória): nos jogos sem histórico não gasta mais pedidos.
+        """
+        out = {}
+        try:
+            for side, team_id, label in (("home", fixture.home_id, home), ("away", fixture.away_id, away)):
+                history = self._schedule(team_id, fixture.season, kickoff)[-self.style_games:]
+                games = [side_game(self._get(g.slug, "summary", event=g.event_id), team_id) for g in history]
+                if block := style_block(label, [g for g in games if g]):
+                    out[side] = block
+        except Exception:  # contexto apenas: nunca impede a análise
+            log.warning("Estilo de jogo indisponível para %s – %s", home, away, exc_info=True)
         return out
 
     def _schedule(self, team_id: str, season: int | None, kickoff: datetime) -> list[PlayedGame]:

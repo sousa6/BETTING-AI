@@ -6,7 +6,8 @@ Pensadas para ler no telemóvel. O relatório da manhã sai em várias mensagens
    "Porquê" detalhado por secções, com a conclusão de cada uma a negrito (explanation.py); sem secções (o LLM falhou),
    o porquê numa frase;
 3. a lista "alta probabilidade", junta até ao limite do Telegram;
-4. no fim, a estratégia do dia (strategy_report.py), os jogos retirados, o acumulado, os avisos e o aviso legal.
+4. a leitura de todos os jogos analisados, com ou sem aposta (game_reader.py);
+5. no fim, a estratégia do dia (strategy_report.py), os jogos retirados, o acumulado, os avisos e o aviso legal.
 O texto que vem de fora (nomes, análise do LLM) é escapado, porque a mensagem usa a formatação HTML do Telegram; as
 mensagens são divididas sem cortar etiquetas e medidas como o Telegram as mede (explanation.split_messages).
 """
@@ -19,10 +20,12 @@ from datetime import date
 from html import escape, unescape
 from zoneinfo import ZoneInfo
 
+from .bookmakers import OddsEvent
 from .explanation import SEPARATOR, TELEGRAM_LIMIT, ExplanationRenderer, TelegramHtml, split_messages
 from .formatting import eur as _eur
 from .formatting import odds as _odds
 from .formatting import pct as _pct
+from .game_reader import GameReading
 from .markets import is_corner, is_half
 from .plans import PlanRecord
 from .strategy import Bet, Plan
@@ -36,6 +39,11 @@ RESULT_ICONS = {"won": "✅", "lost": "❌", "pending": "⏳"}
 HIGH_HEADER = ("📋 <b>Alta probabilidade</b> (hipótese ≥ 60%, odd ≥ 1,45)\n"
                "<i>Não apostar: só para comparação (registadas com 1 € fictício). O valor esperado é positivo, mas "
                "abaixo do mínimo que exigimos.</i>")
+READING_TITLES = {"build_up": "🧱 Construção e pressão", "transitions": "⚡ Transições",
+                  "set_pieces": "🚩 Bolas paradas", "players": "⭐ Jogadores",
+                  "absences": "🩹 Ausências", "fit": "🧩 Encaixe"}
+READINGS_HEADER = ("🔎 <b>Como deve ser cada jogo</b>\n<i>Leitura de todos os jogos analisados. Explica o jogo, não é "
+                   "indicação para apostar: a ordem do dia é a da primeira mensagem.</i>")
 __all__ = ["SEPARATOR", "TELEGRAM_LIMIT", "DayReport", "EveningReport", "ReportBuilder", "form_dots", "plain"]
 
 
@@ -61,6 +69,7 @@ class DayReport:
         min_picks: Mínimo de apostas por dia (para a nota sobre os complementos).
         corners: Linha dos cantos no resumo (CornerDesk.summary; vazia = sem a linha).
         unpriced: Jogos com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
+        readings: Leitura de cada jogo analisado, com ou sem aposta (game_reader.py).
         result_only: As casas recusaram a leitura: só se viu o resultado final (1X2) de todos os jogos.
     """
 
@@ -82,6 +91,7 @@ class DayReport:
     corners: str = ""
     unpriced: int = 0
     result_only: bool = False
+    readings: list[GameReading] = field(default_factory=list)
 
 
 @dataclass
@@ -170,9 +180,9 @@ class ReportBuilder:
         euros = f" ({sign}{_eur(fraction * self.bankroll)})" if self.bankroll else ""
         return f"{sign}{_pct(fraction)}{euros}"
 
-    def when(self, bet: ValueBet, day: date) -> str:
+    def when(self, event: OddsEvent, day: date) -> str:
         """Hora do jogo em linguagem simples: "hoje às 19:30", "amanhã às 13:00" ou "13/12 às 15:00"."""
-        kickoff = bet.event.kickoff.astimezone(self.tz)
+        kickoff = event.kickoff.astimezone(self.tz)
         delta = (kickoff.date() - day).days
         label = "hoje" if delta == 0 else "amanhã" if delta == 1 else f"{kickoff:%d/%m}"
         return f"{label} às {kickoff:%H:%M}"
@@ -242,7 +252,7 @@ class ReportBuilder:
         value = f"{'+' if bet.edge >= 0 else ''}{_pct(bet.edge)}"
         lines = [
             f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b>",
-            f"🏆 {escape(bet.league)} · {self.when(bet, day)}",
+            f"🏆 {escape(bet.league)} · {self.when(bet.event, day)}",
             "",
             f"🎯 <b>{escape(bet.selection_label)} · odd {_odds(bet.odds)}</b>",
             self.where(bet),
@@ -372,7 +382,7 @@ class ReportBuilder:
     def summary_line(self, number: int, bet: ValueBet, day: date, icon: str | None = None) -> str:
         """Linha do resumo: "1️⃣ A – B · hoje às 19:30" e "Vitória A · odd 2,22 na Betano · 💰 0,77%"."""
         icon = icon or (KEYCAPS[number] if number < len(KEYCAPS) else f"{number + 1}.")
-        line = (f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b> · {self.when(bet, day)}\n"
+        line = (f"{icon} <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b> · {self.when(bet.event, day)}\n"
                 f"      {escape(bet.selection_label)} · odd {_odds(bet.odds)}")
         if self.staked(bet):
             line += f" na {escape(bet.event.bookmaker)} · 💰 <b>{_pct(bet.stake, 2)}</b>"
@@ -463,7 +473,8 @@ class ReportBuilder:
         closing = [self.strategy.render(report.strategy, report.multiple, report.already, report.min_picks)
                    if report.strategy else "", self.footer(report)]
         closing = [c for c in closing if c]
-        if not report.bets and not report.high:
+        readings = self.readings(report.readings, issued)
+        if not report.bets and not report.high and not readings:
             return split_messages([self.summary(report), SEPARATOR, *self._separated(closing)])
         messages = split_messages([self.summary(report)])
         for i, bet in enumerate(report.bets):
@@ -473,7 +484,30 @@ class ReportBuilder:
             for i, bet in enumerate(report.high):
                 blocks += [SEPARATOR, self.bet_block(i, bet, issued, icon="▫️", compact=True)]
             messages += split_messages(blocks)
-        return messages + split_messages(self._separated(closing))
+        return messages + readings + split_messages(self._separated(closing))
+
+    def readings(self, readings: list[GameReading], day: date) -> list[str]:
+        """Mensagens com a leitura de cada jogo (vazio sem nenhuma); diz em quais não foi possível fazê-la."""
+        done = [r for r in readings if r.sections]
+        if not readings:
+            return []
+        blocks = [READINGS_HEADER]
+        for reading in done:
+            blocks += [SEPARATOR, self.reading_block(reading, day)]
+        if failed := [f"{r.brief.event.home} – {r.brief.event.away}" for r in readings if not r.sections]:
+            blocks += [SEPARATOR, "⚠️ <i>Sem leitura (faltaram dados ou a análise falhou): "
+                                  f"{escape('; '.join(failed))}</i>"]
+        return split_messages(blocks)
+
+    def reading_block(self, reading: GameReading, day: date) -> str:
+        """Bloco de um jogo: título, uma linha por tópico e os dados que faltaram."""
+        event = reading.brief.event
+        lines = [f"⚽ <b>{escape(event.home)} – {escape(event.away)}</b>",
+                 f"🏆 {escape(reading.brief.league.name)} · {self.when(event, day)}"]
+        lines += [f"<b>{READING_TITLES[topic]}:</b> {escape(text)}" for topic, text in reading.sections.items()]
+        if reading.missing:
+            lines.append(f"<i>Sem dados: {', '.join(reading.missing)}</i>")
+        return "\n".join(lines)
 
     @staticmethod
     def _separated(blocks: list[str]) -> list[str]:

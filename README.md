@@ -75,6 +75,19 @@ tabela
 jogo de cada equipa. São ~14 pedidos grátis por jogo, até 400 por execução. O jogo é encontrado pela hora e pelos
 nomes; em caso de dúvida, fica sem contexto. É só explicação: não muda a probabilidade, o valor nem a stake.
 
+### Leitura de todos os jogos analisados
+Cada jogo analisado, **com ou sem aposta**, leva uma leitura curta no relatório (`src/betai/game_reader.py`): construção e
+pressão, transições, bolas paradas, jogadores, ausências e o encaixe (o guião provável e o que o pode mudar).
+- **Dados** (`src/betai/style.py`): os últimos 5 jogos de cada equipa na ESPN. As estatísticas dão a posse, os passes,
+  as bolas longas e os jogadores; os comentários dão os remates em contra-ataque, de bola parada e de cabeça, e as
+  faltas no meio-campo adversário. Há ligas sem comentários: o bloco diz então que faltam as transições.
+- **Limites**: a altura da pressão e do bloco não é medida (só há indícios), e as ausências vêm dos títulos e resumos
+  das notícias, que nem sempre dizem os nomes.
+- **Não muda a probabilidade nem a stake**: nos testes com jogos passados, estes padrões não acrescentaram nada ao
+  preço da Pinnacle. A inclinação de cada leitura fica em `state/state.json` (`readings`) com esse preço, para medir se
+  acerta mais do que ele; só então faria sentido entrar no cálculo.
+- **Tempo**: um pedido ao LLM por jogo, 8 em simultâneo (23 jogos: ~5 min). Opções `readings_*` no `config.yaml`.
+
 ### CLV: saber cedo se estamos a ganhar à casa
 Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o football-data publica as odds de fecho
 (resultado e 2,5 golos), junta-se o CLV: `odd apanhada × probabilidade de fecho − 1`. O football-data deixou de
@@ -209,8 +222,8 @@ nas linhas que a Pinnacle pode dar) com valor aparente ≥ `corners_screen_edge`
 `odds_api_low_credits` (60) créditos. Até 3 créditos por relatório: ~90 por mês com um relatório por dia, mais os ~200
 do resultado e dos golos, ~290 dos 500 do plano grátis. Cada mercado a mais em `corners_reference_markets` (cantos de
 cada equipa, `alternate_team_totals_corners`; handicap, `alternate_spreads_corners`) custa mais 1 crédito por jogo:
-com os três, ~270 por mês só nos cantos, o que já não cabe no plano grátis. As respostas ficam 2 h em
-`state/odds_cache.json`.
+com os três, ~270 por mês só nos cantos, o que já não cabe no plano grátis. As respostas ficam 15 min
+em `state/odds_cache.json`.
 
 **Liquidação.** No balanço da noite, pelos cantos do placar da ESPN ("wonCorners"); se o placar não os tiver, a
 aposta fica ⏳ até o football-data os publicar (colunas HC/AC, 2 a 3 vezes por semana; liquidada no relatório
@@ -307,7 +320,7 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   odds próximas das da Betclic Portugal, mas não iguais. O plano grátis dá 500 créditos/mês.
 - **Pinnacle** (preço justo): pela The Odds API, 2 créditos por liga com jogos em cada relatório (resultado e
   golos): até 12 por relatório com 6 ligas, ~200 por mês com um relatório por dia; mais até 3 dos cantos (ver
-  «Cantos»). Cada resposta fica guardada 2 h
+  «Cantos»). Cada resposta fica guardada 15 min (com 2 h, um preço velho da Pinnacle criou valor falso a 17/12/2026)
   em `state/odds_cache.json` (repetir o relatório logo a seguir não gasta), e o relatório avisa quando restam menos
   de 60 créditos (`odds_api_low_credits`). As corridas automáticas do GitHub não gastam créditos (só o balanço da
   noite).

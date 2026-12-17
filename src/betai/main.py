@@ -18,6 +18,7 @@ from .espn import EspnClient
 from .espn_match import EspnMatchContext
 from .fatigue_source import EspnSheetSource, SheetStore
 from .formations import EspnFormations, FormationStore
+from .game_reader import GameReader
 from .http import make_session
 from .llm import LLMClient
 from .model import PoissonModel
@@ -102,7 +103,8 @@ def main(argv: list[str] | None = None) -> int:
         formations=EspnFormations(session, FormationStore(settings.formations_path), settings.formations_budget,
                                   sheets=sheets, backfill_budget=settings.espn_backfill_budget, client=espn),
         midweek=EspnSheetSource(espn, sheets),
-        match_context=EspnMatchContext(espn),
+        match_context=EspnMatchContext(espn, budget=settings.espn_context_budget),
+        reader=GameReader(llm, settings.readings_workers) if settings.readings_enabled else None,
     )
     mode = "evening" if args.evening else "morning" if args.morning else None
     now = datetime.now(UTC)

@@ -61,7 +61,7 @@ BOARD_STATS = ("possessionPct", "wonCorners")
 SUMMARY_STATS = ("possessionPct", "wonCorners", "totalPasses", "totalLongBalls")
 
 
-def _number(value: object) -> int | float | None:
+def number(value: object) -> int | float | None:
     """Número de um "displayValue" da ESPN ("62.8", "54%", "4"): inteiro quando é inteiro; None se não for número."""
     try:
         number = float(str(value).replace("%", "").strip())
@@ -74,7 +74,7 @@ def _team_stats(entries: list[dict] | None, keep: tuple[str, ...]) -> dict[str, 
     """Estatísticas `keep` de uma lista [{"name": …, "displayValue": …}] da ESPN (as inválidas ficam de fora)."""
     stats = {}
     for entry in entries or []:
-        if entry.get("name") in keep and (value := _number(entry.get("displayValue"))) is not None:
+        if entry.get("name") in keep and (value := number(entry.get("displayValue"))) is not None:
             stats[entry["name"]] = value
     return stats
 

@@ -24,10 +24,11 @@ from .espn_context import EspnLeagueContext
 from .espn_match import EspnMatchContext
 from .fatigue_source import EspnSheetSource, SheetStore
 from .formations import EspnFormations
+from .game_reader import GameBrief, GameReader, GameReading
 from .markets import MarketBook, is_corner
 from .model import FittedModel, PoissonModel, Probabilities
 from .names import TeamMatcher
-from .news import NewsSearch
+from .news import NewsItem, NewsSearch
 from .notifier import Notifier
 from .patterns import PatternAnalyzer
 from .plans import PlanHistory
@@ -71,15 +72,19 @@ class DailyAnalysis:
                  reference: PinnacleOdds | None = None, boosts: list[BoostSource] | None = None,
                  corner_reference: PinnacleCorners | None = None,
                  midweek: EspnSheetSource | None = None,
-                 match_context: EspnMatchContext | None = None) -> None:
+                 match_context: EspnMatchContext | None = None, reader: GameReader | None = None) -> None:
         """Liga as peças (ver main.py).
 
         `reference` dá o preço justo (sem ela, o valor é estimado pelo modelo); `boosts` são as fontes de odds
         aumentadas das casas (ver boosts.py); `corner_reference` dá o preço de cantos da Pinnacle para os jogos
         escolhidos (ver corner_screen.py; sem ela, os cantos ficam só como informação); `midweek` lê os jogos fora
         da liga dos últimos dias (contexto de cansaço, ver fatigue.py); `match_context` dá a forma, a tática e o
-        calendário dos jogos sem histórico nos nossos dados (taças e ligas sem modelo, ver espn_match.py).
+        calendário dos jogos sem histórico nos nossos dados (taças e ligas sem modelo, ver espn_match.py);
+        `reader` explica como deve ser cada jogo analisado, com ou sem aposta (ver game_reader.py).
         """
+        self.reader = reader
+        self._games: dict[tuple[str, str, str], GameBrief] = {}  # jogos analisados nesta execução
+        self._news: dict[tuple[str, str, str], list[NewsItem]] = {}
         self.match_context = match_context
         self._full_events = 0  # jogos lidos de uma casa com todos os mercados (ver DayReport.result_only)
         self.midweek = midweek
@@ -250,6 +255,7 @@ class DailyAnalysis:
         candidates, fillers, analysed, warnings, all_results, high = [], [], 0, [], [], []
         corner_games: list[CornerGame] = []
         unpriced = 0
+        self._games.clear()
         for league in self.settings.competitions:
             scan = self._scan(league, window, today) if league.has_model else self._scan_market(league, window)
             unpriced += scan.unpriced
@@ -271,6 +277,7 @@ class DailyAnalysis:
         log.info("CLV juntado a %d apostas", self.history.add_closing(all_results))
         log.info("%d jogos analisados, %d candidatas, %d apostas antigas liquidadas", analysed, len(candidates),
                  settled)
+        readings = self._read_games(now)
         reviewed, avoided = self._review(candidates, now, self.settings.max_analyses)
         same_day = [p for p in self.store.picks if p["date"] == report_day.isoformat()]
         missing = max(0, self.finder.rules.min_picks - len(same_day) - sum(b.verdict != "avoid" for b in reviewed))
@@ -284,7 +291,7 @@ class DailyAnalysis:
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
                            already=sum(not p.get("high") for p in same_day), strategy=plan, multiple=multiple,
-                           min_picks=self.finder.rules.min_picks, unpriced=unpriced,
+                           min_picks=self.finder.rules.min_picks, unpriced=unpriced, readings=readings,
                            result_only=analysed > 0 and not self._full_events,
                            corners=self.corners.summary(corner_games, sum(is_corner(b.market) for b in bets))
                            if self.corners else "")
@@ -292,6 +299,7 @@ class DailyAnalysis:
         if sent and persist:
             self.history.record(bets + high_list, report_day, now)
             self.plans.record(plan, report_day, now)
+            self.store.record_readings([r.as_record(report_day.isoformat()) for r in readings if r.sections])
             self.store.meta["last_report"] = report_day.isoformat()
         if persist:
             self.store.save()
@@ -392,6 +400,7 @@ class DailyAnalysis:
             prediction, books = self._add_corners(corner_fit, league, event, home, away, prediction, reference, books,
                                                   context, self._match_line(lines, names, home, away, event.kickoff),
                                                   corner_games)
+            self._games.setdefault((league.code, *key), GameBrief(league, event, home, away, reference, context))
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
                                                        books, reference)) is not None:
                 self._keep(high, key, likely, context)
@@ -448,6 +457,8 @@ class DailyAnalysis:
             key = (home, away)
             offers.setdefault(key, []).append(event)
             reference = references.setdefault(key, implied.probabilities(line))
+            self._games.setdefault((league.code, *key),
+                                   GameBrief(league, event, home, away, reference, dict(context)))
             books = self._books(event)
             args = (league.name, league.code, event, home, away, reference)
             found = (self.finder.best_bet(*args, False, books, reference),
@@ -638,7 +649,7 @@ class DailyAnalysis:
         for bet in top:
             league = leagues.get(bet.league_code)
             home, away = self._complete_context(bet, league)
-            news = self.news.for_match(home, away, league.news_market if league else "en-GB", now)
+            news = self._match_news(home, away, league, now)
             self.analyst.review(bet, news)
             if bet.verdict == "avoid":
                 reason = " · ".join(bet.risks) or "notícias desfavoráveis"  # curto: os riscos, não o porquê
@@ -646,8 +657,34 @@ class DailyAnalysis:
             reviewed.append(bet)
         return reviewed, avoided
 
-    def _complete_context(self, bet: ValueBet, league: League | None) -> tuple[str, str]:
-        """Junta à aposta o contexto da ESPN que os nossos dados não têm; devolve os nomes a usar nas notícias.
+    def _match_news(self, home: str, away: str, league: League | None, now: datetime) -> list[NewsItem]:
+        """Notícias do jogo, pedidas uma só vez por execução (servem a leitura do jogo e a análise da aposta)."""
+        market = league.news_market if league else "en-GB"
+        key = (home, away, market)
+        if key not in self._news:
+            self._news[key] = self.news.for_match(home, away, market, now)
+        return self._news[key]
+
+    def _read_games(self, now: datetime) -> list[GameReading]:
+        """Leitura de todos os jogos analisados, por hora de início: estilo, encaixe, jogadores e notícias.
+
+        Os dados juntam-se um jogo de cada vez (respeita o intervalo entre pedidos); só o LLM corre em paralelo.
+        """
+        if self.reader is None or not self._games:
+            return []
+        briefs = sorted(self._games.values(), key=lambda b: (b.event.kickoff, b.home))
+        if len(briefs) > (limit := self.settings.readings_max_games):
+            log.warning("Leitura dos jogos: só os primeiros %d de %d", limit, len(briefs))
+            briefs = briefs[:limit]
+        for brief in briefs:
+            home, away = self._complete_context(brief, brief.league)
+            brief.news = self._match_news(home, away, brief.league, now)
+        readings = self.reader.read_all(briefs)
+        log.info("Leitura feita a %d de %d jogos", sum(bool(r.sections) for r in readings), len(self._games))
+        return readings
+
+    def _complete_context(self, bet: ValueBet | GameBrief, league: League | None) -> tuple[str, str]:
+        """Junta à aposta (ou ao jogo) o contexto da ESPN que os nossos dados não têm; devolve os nomes das notícias.
 
         Os blocos que já existem (dos dados da liga) prevalecem. Os nomes da ESPN são os que a imprensa usa ("Bologna"
         e não "Bolonha"); sem o jogo na ESPN, ficam os da casa de apostas.
@@ -662,4 +699,6 @@ class DailyAnalysis:
         if not (bet.context.get("home_team") and bet.context.get("away_team")):
             blocks = self.match_context.blocks(league.espn_league, fixture, bet.event.kickoff, *names)
             bet.context = blocks | {k: v for k, v in bet.context.items() if v}
+        if style := self.match_context.style(fixture, bet.event.kickoff, *names):
+            bet.context = bet.context | {"style": style}
         return fixture.home, fixture.away

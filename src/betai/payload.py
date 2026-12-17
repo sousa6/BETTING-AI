@@ -26,6 +26,8 @@ LLM é instruído a não a escrever. Chaves combinadas com os outros módulos:
 - "cup" ou "no_model" (pipeline._scan_market): {"note"}, nas taças e nas ligas sem histórico. Não há modelo: a
   probabilidade dele não vai no pedido. Os outros blocos vêm da ESPN (espn_match.py), com a forma em todas as
   competições ("scope") e, com poucos jogos conhecidos, "sample_label".
+- "style" (style.py): {"home", "away"}, o estilo medido de cada equipa: construção, defesa, transições, bolas paradas
+  e jogadores. Secções "reading" e "tactics".
 - "probability_source" (opcional): sobrepõe a fonte da probabilidade ("pinnacle", "model_and_bookmaker",
   "corners_model"); não vai como bloco para o pedido.
 """
@@ -56,9 +58,9 @@ def probability_source(bet: Any, context: dict) -> str:
     return "model_and_bookmaker"
 
 
-def _context_blocks(bet: Any) -> dict:
+def context_blocks(raw: dict) -> dict:
     """Blocos do contexto prontos para o pedido (sinónimos resolvidos, contagens da forma, vazios fora)."""
-    context = {k: v for k, v in dict(bet.context).items() if v not in (None, [], {}, "")}
+    context = {k: v for k, v in dict(raw).items() if v not in (None, [], {}, "")}
     context.pop("probability_source", None)
     if "fatigue" in context:
         fatigue = context.pop("fatigue")
@@ -101,7 +103,7 @@ def build_payload(bet: Any, news: list[Any], market_names: dict[str, str], min_e
         "model_expected_goals": [round(bet.prediction.expected_home, 2), round(bet.prediction.expected_away, 2)]
         if bet.prediction else None,
         "is_complement": bet.filler, "is_high_probability_list": bet.high,
-        **_context_blocks(bet),
+        **context_blocks(bet.context),
         "news": [n.as_text() for n in news] or [NO_NEWS],
     }
     return {k: v for k, v in payload.items() if v is not None}

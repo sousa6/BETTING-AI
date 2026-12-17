@@ -58,6 +58,11 @@ You receive ONE candidate bet as JSON:
   says whose ground it was: never place a game at the other team's ground or city.
 - "tactics" (if present): usual formations and each team's record against the opponent's type of formation or
   style, with "games" and "sample_label".
+- "style" (if present): each team's measured style in its last games: build-up (possession, long balls), defending
+  ("opponent_passes_per_defensive_action": lower = more aggressive; "fouls_in_opponent_half_pct"), shots and goals after
+  fast breaks and set pieces (totals over "games_with_events") and "key_players". Use it in "reading" and "tactics" to
+  say how the two styles and the individuals fit together. Pressing height and low blocks are not measured: write "os
+  números sugerem". Totals of 3 or less are weak evidence.
 - "midweek" (if present): each team's last game, or last European or cup game ("facts": day, place, competition, days
   ago, how many of its usual players played 60+ minutes or the whole game) with "confidence_label".
 - "corners" (if present): corner averages and the estimate for the line, with "source" ("pinnacle" or

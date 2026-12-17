@@ -13,8 +13,8 @@ from betai.formations import (
     FormationAnalyzer,
     FormationStore,
     ShapedGame,
-    _number,
     merge_stats,
+    number,
     scoreboard_stats,
     season_months,
     shape,
@@ -168,7 +168,7 @@ def test_stats_from_real_scoreboard_and_summary():
     merged = merge_stats({"home": {"possessionPct": 50}, "summary": True}, summary)
     assert merged["home"]["possessionPct"] == 60.5 and merged["away"]["totalPasses"] == 391 and merged["summary"]
     assert scoreboard_stats({}) == {} and summary_stats({}) == {}
-    assert _number("54%") == 54 and _number("62.8") == 62.8 and _number("-") is None and _number(None) is None
+    assert number("54%") == 54 and number("62.8") == 62.8 and number("-") is None and number(None) is None
 
 
 def test_old_files_with_seven_element_rows_still_load(tmp_path):

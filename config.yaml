@@ -75,12 +75,12 @@ cups:
      espn_league: ned.cup, betano_path: paises-baixos/knvb-beker/17069}
   - {name: Liga dos Campeões, code: EU-CL, betclic_id: 8, news_market: en-GB,
      odds_api_sport: soccer_uefa_champs_league, espn_league: uefa.champions,
-     betano_path: liga-dos-campeoes/liga-dos-campeoes/432}
+     betano_path: liga-dos-campeoes/liga-dos-campeoes/432g}
   - {name: Liga Europa, code: EU-EL, betclic_id: 3453, news_market: en-GB,
-     odds_api_sport: soccer_uefa_europa_league, espn_league: uefa.europa, betano_path: uefa-liga-europa/liga-europa/433}
+     odds_api_sport: soccer_uefa_europa_league, espn_league: uefa.europa, betano_path: uefa-liga-europa/liga-europa/433g}
   - {name: Liga Conferência, code: EU-ECL, betclic_id: 28946, news_market: en-GB,
      odds_api_sport: soccer_uefa_europa_conference_league, espn_league: uefa.europa.conf,
-     betano_path: uefa-liga-conferencia/liga-conferencia/434}
+     betano_path: uefa-liga-conferencia/liga-conferencia/434g}
 
 # Modelo de golos (Poisson + Dixon-Coles), estimado com a época atual e as anteriores.
 model:

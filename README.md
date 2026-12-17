@@ -319,6 +319,8 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
 - **Betano**: odds 1X2 lidas da página de cada liga e os outros mercados da página de cada jogo (`betano_path` no `config.yaml`; as páginas de desporto estão
   abertas no robots.txt). Se o site recusar a leitura (ex.: nos servidores do GitHub), fica de fora nesse dia, sem
   contornar a recusa. Os dados vêm embutidos na página ou do endereço `/api/` que ela indica (`betano_state.py`).
+  Se o número de uma liga mudar no site (as competições europeias passaram de `434` a `434g`), o endereço novo é
+  procurado pelo nome na lista de competições e o registo avisa para atualizar o `config.yaml`.
 - Ligas: Liga Portugal, Premier League, La Liga, Serie A, Bundesliga e Ligue 1 (`leagues` no `config.yaml`).
   Para outra liga é preciso o código do football-data e o número da competição na Betclic.
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",

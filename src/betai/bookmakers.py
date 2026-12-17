@@ -28,7 +28,7 @@ import requests
 
 from . import grpcweb
 from .betano_page import BetanoMatchPage
-from .betano_state import embedded_state, fetch_state
+from .betano_state import embedded_state, fetch_state, league_paths
 from .corner_markets import BetclicCorners
 from .http import DEFAULT_TIMEOUT
 from .markets import BetclicMatchPage, MarketBook
@@ -352,6 +352,11 @@ class FallbackBookmaker(Bookmaker):
         return source.corner_markets(event) if source else []
 
 
+def _slug(path: str) -> str:
+    """Caminho de uma liga da Betano sem o número final ("inglaterra/efl-cup/10215" → "inglaterra/efl-cup")."""
+    return path.rpartition("/")[0]
+
+
 class Betano(Bookmaker):
     """Odds da Betano Portugal, lidas do estado da página de cada liga (1X2) e de cada jogo (o resto)."""
 
@@ -370,12 +375,24 @@ class Betano(Bookmaker):
         self.paths = paths
 
     def fetch(self, competition_id: int) -> list[OddsEvent]:
-        """Descarrega a página da liga e lê os jogos."""
+        """Descarrega a página da liga e lê os jogos.
+
+        Se o número da liga tiver mudado no site, segue o endereço atual, procurado pelo nome na lista de competições.
+
+        Raises:
+            BookmakerUnavailable: se o site recusar, a liga não existir ou a página tiver outro formato.
+        """
         path = self.paths.get(competition_id)
         if not path:
             raise BookmakerUnavailable(f"Betano: liga {competition_id} sem betano_path no config")
         try:
             state = fetch_state(self.session, self.URL.format(path=path))
+            if (listing := league_paths(state)) is not None:  # endereço antigo: o site abre a página geral do futebol
+                current = next((p for p in listing if _slug(p) == _slug(path) and p != path), None)
+                if not current:
+                    raise BookmakerUnavailable(f"Betano: {path} já não existe e não está na lista de competições")
+                log.warning("Betano: %s mudou para %s (atualizar o betano_path no config)", path, current)
+                state = fetch_state(self.session, self.URL.format(path=current))
         except requests.RequestException as exc:
             raise BookmakerUnavailable(f"Betano recusou {path}: {exc}") from exc
         return self.parse_state(state)

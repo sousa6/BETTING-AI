@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from betai.betano_state import embedded_state, fetch_state
+from betai.betano_state import embedded_state, fetch_state, league_paths
 from betai.bookmakers import Betano, BookmakerUnavailable
 from betai.boosts import BetanoBoosts
 
@@ -68,3 +68,37 @@ def test_league_match_and_boosts_work_on_the_new_site():
 
     boosts = BetanoBoosts(new_site(BetanoBoosts.URL, '{"structureComponents": {"betsofday": {"banners": []}}}'))
     assert boosts.fetch() == [] and len(boosts.session.urls) == 2
+
+
+def embedded(state):
+    return f'<script>window["initial_state"] = {json.dumps(state)}</script>'
+
+
+def football_page(*urls):
+    """Página geral do futebol: para onde o site manda os endereços de ligas que já não existem."""
+    return {"data": {"regionGroups": [{"regions": [{"leagues": [{"url": u} for u in urls]}, {}]}, {}]}}
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ("uefa-liga-conferencia/liga-conferencia/434", "uefa-liga-conferencia/liga-conferencia/434g"),
+    ("italia/serie-a/1635", "italia/serie-a/99"),
+])
+def test_a_league_whose_number_changed_is_followed_by_name(old, new):
+    home = football_page("/sport/futebol/italia/serie-b/10210/", f"/sport/futebol/{new}/")
+    league = (FIXTURES / "betano_league.html").read_text(encoding="utf-8")
+    site = Site({Betano.URL.format(path=old): embedded(home), Betano.URL.format(path=new): league})
+    assert [e.home for e in Betano(site, {1: old}).fetch(1)] == ["Estoril", "CS Marítimo"]
+    assert len(site.urls) == 2
+
+
+def test_a_league_that_is_not_listed_is_unavailable():
+    old = "italia/taca-de-italia/10815"
+    site = Site({Betano.URL.format(path=old): embedded(football_page("/sport/futebol/italia/serie-b/10210/"))})
+    with pytest.raises(BookmakerUnavailable, match="já não existe"):
+        Betano(site, {1: old}).fetch(1)
+    assert len(site.urls) == 1
+
+
+def test_only_the_football_page_lists_leagues():
+    assert league_paths(None) is None and league_paths({"data": {"blocks": []}}) is None
+    assert league_paths(football_page("/sport/futebol/a/b/1/", "/outro/")) == ["a/b/1"]

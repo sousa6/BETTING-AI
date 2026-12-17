@@ -16,6 +16,7 @@ import requests
 from .http import DEFAULT_TIMEOUT
 
 BASE = "https://www.betano.pt"
+FOOTBALL = "/sport/futebol/"
 _STATE = re.compile(r'window\["initial_state"\]\s*=\s*(\{.*?\})\s*</script>', re.S)
 _API_PATH = re.compile(r'\bapiPath\s*=\s*"(/api/[^"]*)"')
 
@@ -56,3 +57,21 @@ def fetch_state(session: requests.Session, url: str) -> dict | None:
     except ValueError:
         return None
     return state if isinstance(state, dict) else None
+
+
+def league_paths(state: dict | None) -> list[str] | None:
+    """Caminhos das ligas listadas na página geral do futebol, para onde o site manda os endereços que já não existem.
+
+    Args:
+        state: Estado de uma página da Betano.
+
+    Returns:
+        Os caminhos como no betano_path do config ("inglaterra/efl-cup/10215"), ou None se não for a página geral.
+    """
+    data = (state or {}).get("data")
+    if not isinstance(data, dict) or "blocks" in data or not isinstance(data.get("regionGroups"), list):
+        return None
+    leagues = (league for group in data["regionGroups"] for region in group.get("regions") or []
+               for league in region.get("leagues") or [])
+    return [url.removeprefix(FOOTBALL).strip("/") for league in leagues
+            if (url := league.get("url") or "").startswith(FOOTBALL)]

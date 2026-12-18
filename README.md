@@ -24,7 +24,9 @@ Resultados das ligas (football-data.co.uk: golos + xG, época atual e anterior)
     sem histórico (ver «Contexto das taças e ligas sem histórico») + análise do LLM (confirma, reduz ou retira)
   → stake: 1/4 de Kelly, máx. 3% por aposta e 10% por dia
   → com menos de 3 apostas, junta as que têm valor positivo mas abaixo de 2% ("complemento", 0,5% da banca); nenhuma
-    aposta sai sem valor esperado positivo: se não houver, o relatório diz para não apostar
+    aposta de valor sai sem valor esperado positivo
+  → solução do dia (🎯, todos os dias): a melhor aposta de valor ou, sem nenhuma, a seleção mais perto do preço justo
+    da Pinnacle, com a leitura tática do jogo e stake mínima (ver «Solução do dia»)
   → estratégia do dia: as apostas da lista vistas em conjunto (hipótese de acabar o dia com lucro, pior e melhor caso)
   → relatório no Telegram (uma vez por dia, em várias mensagens) + registo das apostas e do plano para medir o
     resultado
@@ -75,6 +77,23 @@ tabela
 jogo de cada equipa. São ~14 pedidos grátis por jogo, até 400 por execução. O jogo é encontrado pela hora e pelos
 nomes; em caso de dúvida, fica sem contexto. É só explicação: não muda a probabilidade, o valor nem a stake.
 
+### Solução do dia
+O relatório dá sempre uma aposta concreta, logo depois do resumo (`src/betai/solution.py`):
+1. **Com apostas de valor**: a de maior lucro esperado (stake × valor). A lista não muda.
+2. **Sem elas**: de todos os jogos com preço da Pinnacle e todos os mercados, a seleção com hipótese ≥ 50% e odd ≥ 1,30
+   mais perto do preço justo (a que a casa cobra menos). O valor pode ser ≤ 0: o relatório diz quanto a casa cobra a
+   mais, e a stake é a mínima (0,5% da banca). As 3 primeiras passam pelas notícias; uma desaconselhada dá a vez à
+   seguinte.
+3. **Sem nenhum preço da Pinnacle** (ex.: só Taça de Portugal): o resultado para que a leitura tática inclina, à melhor
+   odd das casas; o valor não se mede.
+
+A leitura tática do jogo (inclinação para a casa, o empate ou fora) só desempata: soma 1 ponto ao valor quando a aposta
+ganha mais vezes nos resultados típicos dessa inclinação e tira-o quando ganha menos (vale para qualquer mercado de
+golos; os cantos não dependem dela). Não pesa mais porque nos testes com jogos passados não acrescentou ao preço da
+Pinnacle. O bloco 🎯 mostra porquê esta, o preço com honestidade, a leitura (encaixe, transições, bolas paradas,
+jogadores, ausências) e as notícias. A solução fica registada à parte (`"solution": true`), fora dos totais e do CLV
+das apostas de valor, e o balanço da noite mostra o resultado dela. Opções `strategy.solution_*` no `config.yaml`.
+
 ### Leitura de todos os jogos analisados
 Cada jogo analisado, **com ou sem aposta**, leva uma leitura curta no relatório (`src/betai/game_reader.py`): construção e
 pressão, transições, bolas paradas, jogadores, ausências e o encaixe (o guião provável e o que o pode mudar).
@@ -96,7 +115,11 @@ Cada aposta guarda a probabilidade da Pinnacle no momento da aposta. Quando o fo
 publicar a Pinnacle a meio de 2025/26; usa-se a Betfair Exchange, tão certeira ao fecho como a Pinnacle (log loss
 0,9535 contra 0,9539 em 3 106 jogos com as duas) e grátis. O lucro precisa
 de milhares de apostas para deixar de ser sorte; um CLV médio positivo vê-se em dezenas. Aparece no acumulado do
-relatório ("CLV +1,2%").
+relatório ("CLV +1,2% (12 apostas)").
+- **Fecho estragado não conta**: se as probabilidades das odds de fecho não somarem entre 0,99 e 1,08
+  (`CLOSING_OVERROUND`), essa fonte é ignorada, e um CLV já guardado com ela é apagado na execução seguinte.
+- **Regras antigas à parte**: até 16/12/2026 havia complementos com valor negativo. O CLV dessas apostas aparece
+  separado (`RULES_SINCE` em `tracker.py`); só o das regras atuais serve para avaliar a estratégia.
 
 ### Odd mínima: apostar logo
 As casas portuguesas corrigem as odds na direção da Pinnacle até ao jogo (a Pinnacle quase não se mexe na direção
@@ -336,8 +359,9 @@ resultado aparece no football-data (que atualiza 2 a 3 vezes por semana). O rela
   contornar a recusa. Os dados vêm embutidos na página ou do endereço `/api/` que ela indica (`betano_state.py`).
   Se o número de uma liga mudar no site (as competições europeias passaram de `434` a `434g`), o endereço novo é
   procurado pelo nome na lista de competições e o registo avisa para atualizar o `config.yaml`.
-- Ligas: Liga Portugal, Premier League, La Liga, Serie A, Bundesliga e Ligue 1 (`leagues` no `config.yaml`).
-  Para outra liga é preciso o código do football-data e o número da competição na Betclic.
+- Ligas: as 6 principais, 5 médias ou segundas divisões (Eredivisie, 2. Bundesliga, Serie B, Süper Lig e Grécia) e,
+  desde 17/12/2026, Championship, League One e LaLiga 2 (`leagues` no `config.yaml`). Para outra liga é preciso o
+  código do football-data e o número da competição na Betclic; sem `betclic_id` (League One), só conta a Betano.
 - Os nomes das equipas da Betclic ("Sporting CP", "Nápoles") são ligados aos do football-data ("Sp Lisbon",
   "Napoli") por semelhança e, nos difíceis, pelo LLM (só entre as equipas da mesma liga); ficam guardados no estado.
 - Equipas recém-promovidas têm poucos dados: o modelo puxa-as para a média da liga.

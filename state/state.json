@@ -670,8 +670,7 @@
    "issued_at": "2026-12-16T09:10:51.815301+00:00",
    "boosted_from": null,
    "reference_probability": 0.1921,
-   "score": "0-3",
-   "clv": 0.5958
+   "score": "0-3"
   },
   {
    "date": "2026-12-16",
@@ -851,5 +850,6 @@
    "profit": 0.0,
    "alternative": null
   }
- ]
+ ],
+ "readings": []
 }

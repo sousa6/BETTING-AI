@@ -89,12 +89,17 @@ def test_a_stake_reduced_by_the_plan_is_the_one_listed_recorded_and_planned(tmp_
 
 
 @pytest.mark.parametrize("min_picks", [0, 3])
-def test_a_day_without_value_says_not_to_bet_even_below_the_daily_minimum(tmp_path, min_picks):
+def test_a_day_without_value_still_gives_the_day_solution_apart_from_the_value_bets(tmp_path, min_picks):
     daily, notifier, store = day_analysis(tmp_path, NO_VALUE, StakeSettings(min_picks=min_picks))
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
-    assert store.picks == [] and "Hoje a melhor estratégia é não apostar" in text
-    assert store.plans[0]["bets"] == [] and store.plans[0]["status"] == "settled"
+    assert "Hoje a melhor estratégia é não apostar" not in text and "🎯 Solução do dia" in text
+    assert "Hoje a estratégia é só a solução do dia" in text and "a casa cobra" in text
+    [pick] = store.picks
+    assert pick["solution"] and pick["stake"] == 0.005 and pick["edge"] <= 0
+    plan = store.plans[0]
+    assert plan["bets"] == [] and plan["alternative"]["mode"] == "solucao"  # o plano de valor continua vazio
+    assert daily.history.performance(NOW.date()).pending == 0  # fora dos totais das apostas de valor
 
 
 def test_a_day_with_only_fillers_plays_them_with_their_stakes_and_says_so(tmp_path):

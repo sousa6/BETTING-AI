@@ -44,6 +44,16 @@ leagues:
      odds_api_sport: soccer_turkey_super_league, espn_league: tur.1, betano_path: turquia/super-lig/17093}
   - {name: Super League Grécia, code: G1, betclic_id: 38, news_market: el-GR,
      odds_api_sport: soccer_greece_super_league, espn_league: gre.1, betano_path: grecia/super-league-1/1636}
+  # Divisões inferiores juntadas a 17/12/2026: com a melhor de Bet365 e bwin contra a Pinnacle (2019/20–2024/25) houve
+  # valor ≥ 2% em 4,1% dos jogos destas três (1,3% nas 5 grandes ligas), com CLV médio de +1,7%. A League One só existe
+  # na Betano (sem betclic_id). Ficam de fora a League Two (a Betano não a tem) e a Ligue 2 (a The Odds API e a Betano
+  # não tinham jogos dela a 17/12/2026; rever em janeiro).
+  - {name: Championship, code: E1, betclic_id: 28, news_market: en-GB,
+     odds_api_sport: soccer_efl_champ, espn_league: eng.2, betano_path: inglaterra/championship/2}
+  - {name: League One, code: E2, news_market: en-GB,
+     odds_api_sport: soccer_england_league1, espn_league: eng.3, betano_path: inglaterra/league-one/527}
+  - {name: LaLiga 2, code: SP2, betclic_id: 31, news_market: es-ES,
+     odds_api_sport: soccer_spain_segunda_division, espn_league: esp.2, betano_path: espanha/segunda-division/10000}
 
 # Campeonatos sem histórico no football-data: sem modelo, cada aposta mede-se só contra a Pinnacle, como nas taças (os
 # mesmos mercados, sem cantos). code = código próprio; odds_api_sport é obrigatório para haver apostas. Um pedido grátis
@@ -154,6 +164,16 @@ strategy:
   fun_stake: 0             # dia sem apostas: sem aposta opcional (a ordem do dia é uma só: não apostar)
   fun_min_probability: 0.5
   compare_multiple: true  # mostra a dupla mais provável do dia, com os números dela, para comparar
+  # Solução do dia (🎯, sempre presente; ver solution.py): com apostas de valor, a de maior lucro esperado; sem elas,
+  # a seleção mais perto do preço justo da Pinnacle (qualquer mercado, hipótese ≥ solution_min_probability, odd ≥
+  # solution_min_odds) com solution_stake. A inclinação da leitura tática do jogo só desempata: soma
+  # solution_lean_bonus ao valor quando concorda e tira-o quando contraria (não está provado que acrescente ao preço).
+  # As solution_reviews primeiras passam pelas notícias: uma desaconselhada dá a vez à seguinte.
+  solution_stake: 0.005
+  solution_min_probability: 0.5
+  solution_min_odds: 1.3
+  solution_lean_bonus: 0.01
+  solution_reviews: 3
 
 # Quantas candidatas (as de maior valor) passam pela análise de notícias com o LLM.
 max_analyses: 13          # até 10 apostas + margem para as que as notícias desaconselham

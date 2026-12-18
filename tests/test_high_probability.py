@@ -31,17 +31,17 @@ def test_other_markets_count_for_the_high_probability_list():
     assert likely.edge > 0 and likely.market == "btts" and likely.selection_label == "Ambas marcam: sim"
 
 
-def test_morning_report_shows_the_list_without_stake_and_records_it_apart(tmp_path):
+def test_the_only_listed_game_becomes_the_day_solution_and_is_recorded_apart(tmp_path):
     events = {32: [event("FC Porto", "CD Tondela", (1.5, 4.0, 6.5))], 3: []}
     daily, notifier, _, store = analysis(tmp_path, events)
     # valor mínimo inalcançável e sem mínimo diário: o Porto (76%) só pode entrar na lista "alta probabilidade"
     daily.finder.rules = StakeSettings(max_disagreement=0.5, high_probability=0.55, min_edge=0.9, min_picks=0)
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[-1]))
-    assert [(p["home"], p["high"], p["stake"]) for p in store.picks] == [("Porto", True, 0.0)]
-    section = text.split("📋 Alta probabilidade")[-1]  # a última: o bloco da lista (a 1.ª é o resumo)
-    assert "Não apostar: só para comparação" in section and "💰 Stake" not in section and "💡 Porquê:" in section
-    assert daily.history.performance(NOW.date()).settled == 0  # fora dos totais
+    # sem apostas de valor, a única da lista "alta probabilidade" passa a solução do dia: sai da lista e tem stake
+    assert [(p["home"], p["high"], p["solution"], p["stake"]) for p in store.picks] == [("Porto", False, True, 0.005)]
+    assert "🎯 Solução do dia: Vitória FC Porto" in text and "Não apostar: só para comparação" not in text
+    assert daily.history.performance(NOW.date()).settled == 0  # fora dos totais das apostas de valor
 
 
 def test_a_game_with_a_value_bet_is_not_repeated_in_the_list(tmp_path):

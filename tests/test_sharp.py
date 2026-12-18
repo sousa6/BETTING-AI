@@ -10,8 +10,8 @@ import pytest
 from test_decisions import NOW, FakeNews, FakeResults, Recorder, ScriptedLLM, event, probs, reviewed_bet, season
 
 from betai.analyst import BetAnalyst
-from betai.bookmakers import Betano, BookmakerUnavailable, OddsEvent
-from betai.config import League, ModelSettings, Settings, StakeSettings
+from betai.bookmakers import Betano, Betclic, Bookmaker, BookmakerUnavailable, FallbackBookmaker, OddsEvent, TheOddsApi
+from betai.config import League, ModelSettings, Settings, StakeSettings, load_settings
 from betai.fair import devig_power
 from betai.markets import MarketBook, Selection
 from betai.model import PoissonModel, Probabilities, score_matrix
@@ -20,7 +20,7 @@ from betai.pipeline import DailyAnalysis
 from betai.report import ReportBuilder, plain
 from betai.results import MatchResult, parse_results
 from betai.sharp import ImpliedGoals, PinnacleOdds, SharpLine, over_probability, total_goals
-from betai.tracker import PickHistory, StateStore, summarise
+from betai.tracker import RULES_SINCE, PickHistory, StateStore, summarise
 from betai.value import ValueFinder
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -221,7 +221,7 @@ def test_betano_without_state_or_league_path_is_unavailable_not_a_crash():
 
 # ---------- várias casas no mesmo jogo ----------
 
-class Book:
+class Book(Bookmaker):
     """Casa falsa com nome próprio."""
 
     def __init__(self, name, events):
@@ -341,7 +341,7 @@ def test_clv_is_added_once_per_pick_and_averaged():
     first, second = reviewed_bet(), reviewed_bet()
     first.odds, second.odds = 2.10, 1.80
     second.home, second.away = "Braga", "Rio Ave"
-    history.record([first, second], date(2026, 12, 11))
+    history.record([first, second], date(2026, 12, 11), issued_at=RULES_SINCE)
     day = date.fromisoformat(history.picks[0]["kickoff"][:10])
     closing = {"1x2": {"1": 0.50, "X": 0.27, "2": 0.23}}
     results = [MatchResult("P1", day, first.home, first.away, 1, 0, closing=closing),
@@ -353,7 +353,66 @@ def test_clv_is_added_once_per_pick_and_averaged():
     history.settle(results)
     perf = summarise(history.picks)
     assert perf.clv == pytest.approx(0.05) and perf.clv_count == 1
-    assert "CLV +5,0%" in ReportBuilder().performance_line("Últimos 30 dias", perf)
+    assert "CLV +5,0% (1 aposta)" in ReportBuilder().performance_line("Últimos 30 dias", perf)
+
+
+CSV_HEADER = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,PSCH,PSCD,PSCA,PC>2.5,PC<2.5,BFECH,BFECD,BFECA,BFEC>2.5,BFEC<2.5\n"
+
+
+def test_broken_closing_odds_are_refused_market_by_market():
+    rows = parse_results(CSV_HEADER
+                         + "G1,16/12/2026,Atromitos,AEK,0,3,,,,,,1.46,1.67,2.15,1.25,1.90\n"  # caso real: soma 1,75
+                         + "E1,13/12/2026,Preston,Stoke,1,1,,,,,,3.95,3.70,2.60,1.95,2.05\n"  # caso real: soma 0,91
+                         + "I2,13/12/2026,Monza,Bari,1,0,1.01,1.01,1.01,,,1.52,4.40,9.00,,\n", "G1")
+    closing = {row.home: row.closing for row in rows}
+    assert closing["Atromitos"] == {}
+    assert set(closing["Preston"]) == {"totals"}  # o 1X2 está estragado, os golos não
+    assert closing["Monza"]["1x2"]["1"] == pytest.approx(devig_power({"1": 1.52, "X": 4.4, "2": 9.0})["1"])
+
+
+def test_a_stored_clv_from_a_broken_closing_line_is_removed_and_others_are_kept():
+    history = PickHistory([])
+    first, second = reviewed_bet(), reviewed_bet()
+    second.home, second.away = "Braga", "Rio Ave"
+    history.record([first, second], date(2026, 12, 11))
+    history.picks[0]["clv"], history.picks[1]["clv"] = 0.5958, 0.01
+    day = date.fromisoformat(history.picks[0]["kickoff"][:10])
+    assert history.add_closing([MatchResult("P1", day, first.home, first.away, 0, 3)]) == 1
+    assert "clv" not in history.picks[0]
+    assert history.picks[1]["clv"] == 0.01  # jogo fora dos resultados lidos: não se mexe
+
+
+def test_clv_of_the_old_rules_is_shown_apart():
+    base = {"stake": 0.01, "status": "won", "profit": 0.01}
+    picks = [base | {"clv": 0.02, "issued_at": RULES_SINCE.isoformat()},
+             base | {"clv": -0.06, "issued_at": (RULES_SINCE - timedelta(minutes=1)).isoformat()},
+             base | {"clv": -0.10, "issued_at": None}]
+    perf = summarise(picks)
+    assert (perf.clv, perf.clv_count) == (pytest.approx(0.02), 1)
+    assert (perf.old_clv, perf.old_clv_count) == (pytest.approx(-0.08), 2)
+    line = ReportBuilder().performance_line("Total", perf)
+    assert "CLV +2,0% (1 aposta) · CLV das regras antigas -8,0% (2 apostas)" in line.replace("−", "-")
+    only_old = ReportBuilder().performance_line("Total", summarise(picks[1:]))
+    assert "· CLV +" not in only_old and "regras antigas" in only_old
+
+
+# ---------- ligas que uma das casas não tem ----------
+
+def test_a_league_without_betclic_number_is_only_asked_to_betano():
+    league = League("League One", "E2", None, betano_path="inglaterra/league-one/527")
+    assert league.key == -527 and League("Championship", "E1", 28).key == 28
+    betclic = FallbackBookmaker([Betclic(None), TheOddsApi(None, "chave", {})])
+    assert not betclic.covers(league.key) and betclic.covers(28)
+    assert Betano(None, {league.key: league.betano_path}).covers(league.key)
+    with pytest.raises(ValueError, match="betclic_id"):
+        _ = League("Sem casas", "X1", None).key
+
+
+def test_every_configured_competition_has_its_own_number():
+    settings = load_settings(Path(__file__).resolve().parents[1])
+    keys = [league.key for league in settings.competitions]
+    assert len(keys) == len(set(keys))
+    assert {"E1", "E2", "SP2"} <= {league.code for league in settings.leagues}
 
 
 def test_bet_block_shows_where_and_the_fair_price_or_that_it_is_missing():

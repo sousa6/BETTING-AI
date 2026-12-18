@@ -45,7 +45,8 @@ class Leg:
         probability: Probabilidade da seleção (Pinnacle sem margem ou, sem ela, a estimativa).
         odds: Odd em cada casa ({"Betano": 1,62, "Betclic": 1,58}); uma múltipla usa as odds de uma só casa.
         bookmaker: Casa onde o relatório manda apostar (a odd da aposta é odds[bookmaker]).
-        kind: Origem: "value", "boost", "filler" (complemento) ou "high" (lista "alta probabilidade").
+        kind: Origem: "value", "boost", "filler" (complemento), "high" (lista "alta probabilidade") ou "solution"
+            (solução do dia sem valor mínimo, ver solution.py).
         stake: Stake da lista do relatório (fração da banca); 0 = sem stake.
         single_only: True se só pode ser apostada em simples (ex.: boosts).
         max_stake: Aposta máxima permitida pela casa, em fração da banca (None = sem limite).
@@ -433,7 +434,8 @@ def leg_from_bet(bet: Any, bankroll: float | None = None) -> Leg:
     """
     event = bet.event
     boosted = bet.market == "1x2" and bool(event.boosted.get(bet.selection))
-    kind = "high" if bet.high else "filler" if bet.filler else "boost" if boosted else "value"
+    kind = "high" if bet.high else "filler" if bet.filler else "solution" if bet.solution else \
+        "boost" if boosted else "value"
     max_stake = event.max_stake / bankroll if boosted and event.max_stake and bankroll else None
     game = f"{bet.league_code}|{bet.home}|{bet.away}"
     pick = {"league": bet.league_code, "home": bet.home, "away": bet.away, "market": bet.market,

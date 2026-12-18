@@ -110,14 +110,27 @@ CLOSING_SOURCES = (
     {"1x2": {"1": "BFECH", "X": "BFECD", "2": "BFECA"}, "totals": {"O2.5": "BFEC>2.5", "U2.5": "BFEC<2.5"}},
 )
 
+# Soma das probabilidades (1/odd) aceitável num fecho a sério. Em 8 088 jogos da Betfair (2025/26 e 2026/27) 98% ficam
+# entre 1,00 e 1,02, e a Pinnacle anda pelos 1,03 (99,9% até 1,07). Fora disto a linha está estragada: um mercado quase
+# sem ofertas (Atromitos–AEK a 16/12/2026: 1,46/1,67/2,15 soma 1,75) dava CLV falso de +60%.
+CLOSING_OVERROUND = (0.99, 1.08)
+
+
+def _plausible(odds: dict[str, float | None]) -> bool:
+    """Se as odds de fecho estão completas e a margem é a de um mercado a sério (ver CLOSING_OVERROUND)."""
+    if any(o is None or o <= 1 for o in odds.values()):
+        return False
+    low, high = CLOSING_OVERROUND
+    return low <= sum(1 / o for o in odds.values() if o) <= high
+
 
 def _closing(row: dict) -> dict[str, dict[str, float]]:
-    """Odds de fecho de referência da linha do CSV, sem margem, por mercado (a primeira fonte completa de cada)."""
+    """Odds de fecho de referência da linha do CSV, sem margem, por mercado (a primeira fonte plausível de cada)."""
     closing: dict[str, dict[str, float]] = {}
     for source in CLOSING_SOURCES:
         for market, columns in source.items():
             odds = {key: _float(row.get(column)) for key, column in columns.items()}
-            if market not in closing and all(o is not None and o > 1 for o in odds.values()):
+            if market not in closing and _plausible(odds):
                 closing[market] = devig_power(odds)  # type: ignore[arg-type]
     return closing
 

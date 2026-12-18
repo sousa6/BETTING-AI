@@ -82,6 +82,10 @@ class Bookmaker(ABC):
             BookmakerUnavailable: se a casa recusar o pedido ou a página não tiver o formato esperado.
         """
 
+    def covers(self, competition_id: int) -> bool:
+        """Se a casa pode ter esta competição (um número negativo é uma liga que a Betclic não tem)."""
+        return True
+
     def markets(self, event: OddsEvent) -> list[MarketBook]:
         """Outros mercados do jogo (handicap, intervalo, golos…); por omissão nenhum. Nunca lança exceção."""
         return []
@@ -118,6 +122,10 @@ class Betclic(Bookmaker):
         self._corners: dict[str, list[MarketBook]] = {}
         self._last_corner_call: float | None = None
         self._corners_refused = False
+
+    def covers(self, competition_id: int) -> bool:
+        """Só as ligas com número da Betclic."""
+        return competition_id > 0
 
     def fetch(self, competition_id: int) -> list[OddsEvent]:
         """Descarrega a página da competição e lê os jogos."""
@@ -272,7 +280,7 @@ class TheOddsApi(Bookmaker):
         Args:
             session: Sessão HTTP partilhada.
             api_key: Chave da The Odds API.
-            sports: Liga (betclic_id do config) → chave do desporto na API ("soccer_epl").
+            sports: Liga (League.key) → chave do desporto na API ("soccer_epl").
             bookmaker_key: Casa a ler.
             region: Região da casa na API.
             label: Nome da casa no relatório.
@@ -283,6 +291,10 @@ class TheOddsApi(Bookmaker):
         self.bookmaker_key = bookmaker_key
         self.region = region
         self.name = label
+
+    def covers(self, competition_id: int) -> bool:
+        """Só as ligas que a Betclic tem: esta fonte substitui a leitura direta dela (e cada pedido gasta créditos)."""
+        return competition_id > 0
 
     def fetch(self, competition_id: int) -> list[OddsEvent]:
         """Pede as odds da liga (o URL tem a chave: nunca vai para o log)."""
@@ -325,6 +337,10 @@ class FallbackBookmaker(Bookmaker):
         """Cria a cadeia de fontes."""
         self.sources = sources
         self.name = " / ".join(s.name for s in sources)
+
+    def covers(self, competition_id: int) -> bool:
+        """Se alguma das fontes pode ter a competição."""
+        return any(source.covers(competition_id) for source in self.sources)
 
     def fetch(self, competition_id: int) -> list[OddsEvent]:
         """Odds da primeira fonte que responder.
@@ -369,7 +385,7 @@ class Betano(Bookmaker):
 
         Args:
             session: Sessão HTTP partilhada.
-            paths: Liga (betclic_id do config) → caminho da liga na Betano ("portugal/primeira-liga/17083").
+            paths: Liga (League.key) → caminho da liga na Betano ("portugal/primeira-liga/17083").
         """
         self.session = session
         self.paths = paths

@@ -139,10 +139,23 @@ class StrategySection:
         """Dia sem apostas com stake: não apostar (ou manter as de um relatório anterior)."""
         if previous:
             return f"{HEAD}\n<b>Sem apostas novas: a estratégia são as {previous} já enviadas para este dia.</b>"
+        if (fun := plan.alternative) and fun.mode == "solucao":
+            bet = fun.bets[0]
+            edge = (f"valor esperado {sign(bet.edge)}{pct(abs(bet.edge))} do apostado"
+                    if bet.legs[0].reference else "valor por medir (sem a Pinnacle)")
+            blocks = [f"{HEAD}\n<b>Hoje a estratégia é só a solução do dia (🎯), com {self.stake(bet.stake)}.</b> "
+                      "Nenhuma aposta passou as regras de valor (valor mínimo contra a Pinnacle, hipótese mínima e "
+                      "notícias): a solução é a melhor opção que sobra, e por isso vai com a stake mínima.",
+                      f"▪️ <b>{escape(bet.legs[0].label)}</b> ({escape(bet.legs[0].match)}) · odd {odds(bet.odds)} "
+                      f"na {escape(bet.bookmaker)}\n      Ganha {pct(fun.p_profit, 0)} das vezes; {edge} "
+                      f"({self.money(fun.expected_profit, signed=True)})."]
+            if comparison := self.comparison(double):
+                blocks.append(comparison)
+            return "\n\n".join(blocks)
         blocks = [f"{HEAD}\n<b>Hoje a melhor estratégia é não apostar.</b> Nenhuma aposta passou as regras do "
                   "dia (valor mínimo contra a Pinnacle, hipótese mínima e notícias): apostar só por apostar perde "
                   "dinheiro a prazo."]
-        if fun := plan.alternative:
+        if fun:
             bet = fun.bets[0]
             leg = bet.legs[0]
             average = f"ganha em média {pct(bet.edge)} do apostado, abaixo do valor mínimo exigido"
@@ -168,7 +181,8 @@ class StrategySection:
                 lines.append(self._evening_plan(plan))
             if alt := plan.get("alternative"):
                 label = " + ".join(escape(leg["label"]) for b in alt["bets"] for leg in b["legs"])
-                lines.append(f"🎲 Aposta opcional ({label}): {self.outcome(alt)}")
+                title = "🎯 Solução do dia" if alt.get("mode") == "solucao" else "🎲 Aposta opcional"
+                lines.append(f"{title} ({label}): {self.outcome(alt)}")
         if record and record.days:
             expected = f"{record.expected:.1f}".replace(".", ",")
             lines.append(f"📒 Estratégia, últimos 30 dias: {record.profitable} de {record.days} dias com lucro "

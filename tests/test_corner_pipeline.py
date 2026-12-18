@@ -13,7 +13,7 @@ from test_decisions import NOW, FakeNews, FakeResults, Recorder, ScriptedLLM, ev
 from test_sharp import FakeReference
 
 from betai.analyst import BetAnalyst
-from betai.bookmakers import OddsEvent
+from betai.bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from betai.config import League, ModelSettings, Settings, StakeSettings
 from betai.corner_markets import over_under_book
 from betai.corner_screen import CornerDesk, CornerGame, corner_context
@@ -113,7 +113,7 @@ def test_price_stops_when_credits_run_low_and_merges_the_corner_prices():
 CLOSING = {"1x2": {"1": 0.45, "X": 0.28, "2": 0.27}, "totals": {"O2.5": 0.52, "U2.5": 0.48}}
 
 
-class CornerBook:
+class CornerBook(Bookmaker):
     """Casa falsa com odds 1X2 e livros de cantos por jogo; conta os pedidos de cantos."""
 
     name = "Betclic"
@@ -247,7 +247,7 @@ def test_events_from_other_bookmakers_share_the_corner_context(tmp_path):
     betano = OddsEvent("Betano", NOW + timedelta(hours=10), "Porto", "Tondela", {"1": 2.3, "X": 3.4, "2": 3.4},
                        "https://www.betano.pt/x")
 
-    class Betano:
+    class Betano(Bookmaker):
         name = "Betano"
 
         def fetch(self, competition_id):
@@ -271,3 +271,22 @@ def test_corner_summary_is_empty_without_corner_books_and_counts_games_without_t
     line = desk.summary([game(0.3), game(-0.1)], 0)
     assert line.startswith("🚩 Cantos: 2 jogos com cantos na Betclic (margem média de")
     assert line.endswith("1 com valor aparente, sem o preço de cantos da Pinnacle: nenhuma aposta de cantos.")
+
+
+def test_a_bookmaker_without_the_league_is_not_asked_nor_reported_as_failing(tmp_path):
+    daily, _, _, book, _ = corner_analysis(tmp_path, None)
+    asked = []
+
+    class NotThere(Bookmaker):
+        name = "Betclic"
+
+        def covers(self, competition_id):
+            return False
+
+        def fetch(self, competition_id):
+            asked.append(competition_id)
+            raise BookmakerUnavailable("sem a liga")
+
+    daily.bookmakers = [NotThere(), book]
+    events, warnings = daily._events(daily.settings.leagues[0], (NOW, NOW + timedelta(hours=24)))
+    assert events and not asked and not warnings

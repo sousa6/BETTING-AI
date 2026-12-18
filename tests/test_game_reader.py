@@ -113,7 +113,8 @@ def test_every_analysed_game_is_read_even_without_any_bet(tmp_path):
     daily.news.for_match = lambda *args: [NewsItem("X lesionado", "", "Marca", NOW)]
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
-    assert text.count("🧩 Encaixe: O Girona manda no jogo.") == 2 and "⚽ CD Mirandés – Deportivo La Coruña" in text
+    # 2 leituras + a da solução do dia (o jogo da aposta repete o encaixe no bloco 🎯)
+    assert text.count("🧩 Encaixe: O Girona manda no jogo.") == 3 and "⚽ CD Mirandés – Deportivo La Coruña" in text
     assert len(store.picks) == 1 and len(store.readings) == 2  # o Mirandés não tem aposta, mas tem leitura
     assert store.readings[0]["reference"] and store.readings[0]["lean"] == "home"
     daily.run(NOW + timedelta(hours=1), force=True)
@@ -139,6 +140,10 @@ def test_games_without_a_pinnacle_price_are_read_once_with_the_odds_of_both_hous
     daily.news.for_match = lambda *args: [NewsItem("X lesionado", "", "Record", NOW)]
     assert daily.run(NOW) is True
     text = plain("\n".join(notifier.sent[0]))
-    assert text.count("⚽") == 1 and "1: 2,60 (Betclic) · X: 2,90 (Betano) · 2: 2,30 (Betano)" in text
-    assert "sem Pinnacle não se avalia o valor" in text and "não apostar (0% da banca)" in text
-    assert store.picks == [] and store.readings[0]["reference"] is None
+    # uma leitura + o bloco da solução do dia, que sem a Pinnacle vem da inclinação da leitura (casa)
+    assert text.count("⚽") == 2 and "1: 2,60 (Betclic) · X: 2,90 (Betano) · 2: 2,30 (Betano)" in text
+    assert "sem Pinnacle não se avalia o valor" in text and "Ordem do dia: só a solução do dia" in text
+    assert "sem a Pinnacle o valor não se mede" in text
+    [pick] = store.picks
+    assert pick["solution"] and pick["selection"] == "1" and pick["odds"] == 2.60 and pick["stake"] == 0.005
+    assert store.readings[0]["reference"] is None

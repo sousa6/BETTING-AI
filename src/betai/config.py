@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,7 +20,8 @@ class League:
     Attributes:
         name: Nome legível ("Liga Portugal").
         code: Código da divisão no football-data.co.uk ("P1", "E0"); sem modelo, um código próprio ("ES-TACA").
-        betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32).
+        betclic_id: Identificador da competição na Betclic (o número no fim do URL, "c32" → 32); None se a
+            Betclic não tiver a liga: só contam as outras casas.
         news_market: Edição do Bing News para as notícias dos jogos ("pt-PT", "en-GB").
         odds_api_sport: Chave da liga na The Odds API ("soccer_epl"), usada quando a Betclic recusa a leitura.
         espn_league: Liga no placar da ESPN ("eng.1"), para os resultados do próprio dia.
@@ -31,13 +33,23 @@ class League:
 
     name: str
     code: str
-    betclic_id: int
+    betclic_id: int | None
     news_market: str = "en-GB"
     odds_api_sport: str | None = None
     espn_league: str | None = None
     betano_path: str | None = None
     cup: bool = False
     history: bool = True
+
+    @property
+    def key(self) -> int:
+        """Número da liga para as casas: o da Betclic ou, sem ele, o da Betano em negativo (ver Bookmaker.covers)."""
+        if self.betclic_id is not None:
+            return self.betclic_id
+        number = re.search(r"/(\d+)\w*$", self.betano_path or "")
+        if number is None:
+            raise ValueError(f"{self.name}: falta o betclic_id ou o betano_path no config.yaml")
+        return -int(number.group(1))
 
     @property
     def has_model(self) -> bool:
@@ -47,7 +59,9 @@ class League:
     @classmethod
     def from_config(cls, raw: dict, cup: bool = False, history: bool = True) -> League:
         """Cria a competição a partir da sua entrada no config.yaml (secção leagues, market_leagues ou cups)."""
-        return cls(str(raw["name"]), str(raw["code"]), int(raw["betclic_id"]), str(raw.get("news_market", "en-GB")),
+        betclic_id = raw.get("betclic_id")
+        return cls(str(raw["name"]), str(raw["code"]), None if betclic_id is None else int(betclic_id),
+                   str(raw.get("news_market", "en-GB")),
                    raw.get("odds_api_sport"), raw.get("espn_league"), raw.get("betano_path"), cup,
                    history)
 
@@ -104,6 +118,11 @@ class StrategySettings:
     fun_stake: float = 0.005
     fun_min_probability: float = 0.5
     compare_multiple: bool = True
+    solution_stake: float = 0.005
+    solution_min_probability: float = 0.5
+    solution_min_odds: float = 1.3
+    solution_lean_bonus: float = 0.01
+    solution_reviews: int = 3
 
 
 @dataclass(frozen=True)

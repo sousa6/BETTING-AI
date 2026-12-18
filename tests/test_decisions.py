@@ -10,7 +10,7 @@ import pytest
 import requests
 
 from betai.analyst import BetAnalyst
-from betai.bookmakers import BookmakerUnavailable, OddsEvent
+from betai.bookmakers import Bookmaker, BookmakerUnavailable, OddsEvent
 from betai.config import League, ModelSettings, Settings, StakeSettings
 from betai.llm import LLMError
 from betai.model import PoissonModel, Probabilities
@@ -298,7 +298,7 @@ class FakeResults:
         return [r for r in self.results if r.league == code]
 
 
-class FakeBookmaker:
+class FakeBookmaker(Bookmaker):
     name = "Betclic"
 
     def __init__(self, events, fail=(), books=None):

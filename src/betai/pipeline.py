@@ -36,6 +36,7 @@ from .report import DayReport, EveningReport, ReportBuilder
 from .results import FootballDataSource, MatchResult, season_code
 from .scores import EspnScores
 from .sharp import ImpliedGoals, PinnacleOdds, SharpLine
+from .solution import DaySolution, SolutionPicker
 from .strategy import Bet, DayPlanner, Plan, StrategyRules, leg_from_bet, safest_multiple
 from .strength import ScheduleAnalyzer
 from .tracker import PickHistory, StateStore, summarise
@@ -55,6 +56,7 @@ class LeagueScan:
     warnings: list[str]
     high: list[ValueBet] = field(default_factory=list)
     corners: list[CornerGame] = field(default_factory=list)
+    closest: list[ValueBet] = field(default_factory=list)  # a mais perto do preço justo de cada jogo (solution.py)
     unpriced: int = 0  # jogos sem preço da Pinnacle numa competição sem modelo (fora da análise)
 
 
@@ -253,7 +255,7 @@ class DailyAnalysis:
             return False
         if self.scores:  # apostas de dias anteriores que ficaram por liquidar à noite
             self.history.settle_live(self.scores, self.settings.espn_leagues, now)
-        candidates, fillers, analysed, warnings, all_results, high = [], [], 0, [], [], []
+        candidates, fillers, analysed, warnings, all_results, high, closest = [], [], 0, [], [], [], []
         corner_games: list[CornerGame] = []
         unpriced = 0
         self._games.clear()
@@ -261,13 +263,15 @@ class DailyAnalysis:
             scan = self._scan(league, window, today) if league.has_model else self._scan_market(league, window)
             unpriced += scan.unpriced
             high += scan.high
+            closest += scan.closest
             candidates += scan.candidates
             fillers += scan.fillers
             analysed += scan.analysed
             warnings += scan.warnings
             all_results += scan.results
             corner_games += scan.corners
-        candidates, fillers, high = self._corner_bets(corner_games, candidates, fillers, high, warnings)
+        candidates, fillers, high, closest = self._corner_bets(corner_games, candidates, fillers, high, closest,
+                                                               warnings)
         if persist:
             self._save_sheets(today)
         if (left := self._credits()) is not None and left < self.settings.odds_api_low_credits:
@@ -288,17 +292,23 @@ class DailyAnalysis:
         high_list = self._high_list(high, bets, now)
         plan, multiple = self._strategy(bets, high_list, sum(p["stake"] for p in same_day))
         self._apply_plan(bets, plan)
+        solution = self._solution(bets, high_list, closest, readings, now) if not same_day else None
+        if solution and solution.plan:
+            plan.alternative = solution.plan
+            high_list = [h for h in high_list if h is not solution.bet]
         report = DayReport(report_day, bets, analysed, len(candidates), avoided, warnings,
                            recent=self.history.performance(today, 30), overall=self.history.performance(today),
                            issued=today, whole_day=day is not None, high=high_list,
                            already=sum(not p.get("high") for p in same_day), strategy=plan, multiple=multiple,
                            min_picks=self.finder.rules.min_picks, unpriced=unpriced, readings=readings,
+                           solution=solution,
                            result_only=analysed > 0 and not self._full_events,
                            corners=self.corners.summary(corner_games, sum(is_corner(b.market) for b in bets))
                            if self.corners else "")
         sent = self.notifier.send(self.builder.build(report))
         if sent and persist:
-            self.history.record(bets + high_list, report_day, now)
+            extra_pick = [solution.bet] if solution and solution.plan else []
+            self.history.record(bets + high_list + extra_pick, report_day, now)
             self.plans.record(plan, report_day, now)
             self.store.record_readings([r.as_record(report_day.isoformat()) for r in readings if r.sections])
             self.store.meta["last_report"] = report_day.isoformat()
@@ -340,6 +350,18 @@ class DailyAnalysis:
         plan = DayPlanner(rules).plan(legs, self.settings.bankroll_eur)
         return plan, safest_multiple(legs) if strategy.compare_multiple else None
 
+    def _solution(self, bets: list[ValueBet], high: list[ValueBet], closest: list[ValueBet],
+                  readings: list[GameReading], now: datetime) -> DaySolution | None:
+        """Solução do dia (ver solution.py): a melhor aposta da lista ou, sem ela, a mais perto do preço justo,
+        desempatada pela leitura tática. As candidatas sem análise passam pelas notícias antes de serem escolhidas."""
+        strategy = self.settings.strategy
+        picker = SolutionPicker(strategy.solution_stake, strategy.solution_lean_bonus, strategy.solution_reviews,
+                                review=lambda bet: self._review([bet], now, 1), min_odds=strategy.solution_min_odds,
+                                bankroll=self.settings.bankroll_eur)
+        pool = {(b.league_code, b.home, b.away, b.market, b.selection): b for b in closest}
+        pool.update({(b.league_code, b.home, b.away, b.market, b.selection): b for b in high})  # já analisadas
+        return picker.pick(bets, list(pool.values()), readings)
+
     def _high_list(self, high: list[ValueBet], bets: list[ValueBet], now: datetime) -> list[ValueBet]:
         """Lista "alta probabilidade": jogos sem aposta com valor, por valor esperado, analisados pelo LLM."""
         taken = {(b.league_code, b.home, b.away) for b in bets}
@@ -374,6 +396,7 @@ class DailyAnalysis:
         best: dict[tuple[str, str], ValueBet] = {}
         fillers: dict[tuple[str, str], ValueBet] = {}
         high: dict[tuple[str, str], ValueBet] = {}
+        closest: dict[tuple[str, str], ValueBet] = {}
         offers: dict[tuple[str, str], list[OddsEvent]] = {}
         references: dict[tuple[str, str], Probabilities | None] = {}
         unmatched = []
@@ -405,6 +428,9 @@ class DailyAnalysis:
             if (likely := self.finder.high_probability(league.name, league.code, event, home, away, prediction,
                                                        books, reference)) is not None:
                 self._keep(high, key, likely, context)
+            if (near := self.finder.closest(league.name, league.code, event, home, away, prediction, books,
+                                            reference, *self._solution_limits)) is not None:
+                self._keep(closest, key, near, context)
             for pool, relaxed in ((best, False), (fillers, True)):
                 bet = self.finder.best_bet(league.name, league.code, event, home, away, prediction, relaxed, books,
                                            reference)
@@ -415,12 +441,12 @@ class DailyAnalysis:
         if lines and (missing := [k for k, ref in references.items() if ref is None]):
             warnings.append(f"{league.name}: sem odds da Pinnacle para {len(missing)} jogo(s) (valor estimado pelo "
                             "modelo)")
-        for pool in (best, fillers, high):
+        for pool in (best, fillers, high, closest):
             for key, bet in pool.items():
                 bet.alternatives = self._alternatives(bet, offers.get(key, []))
         extra = [b for key, b in fillers.items() if key not in best]
         return LeagueScan(list(best.values()), extra, len(offers), results, warnings, list(high.values()),
-                          list(corner_games.values()))
+                          list(corner_games.values()), list(closest.values()))
 
     def _scan_market(self, league: League, window: tuple[datetime, datetime]) -> LeagueScan:
         """Apostas de uma competição sem modelo (taça ou liga sem histórico), medidas só contra a Pinnacle.
@@ -441,8 +467,8 @@ class DailyAnalysis:
         implied = ImpliedGoals(ImpliedGoals.RHO, (0.445, 0.445))
         context = {"cup": {"note": CUP_NOTE}} if league.cup else {"no_model": {"note": NO_MODEL_NOTE}}
         picked = {(p["league"], p["home"], p["away"], p["kickoff"][:10]) for p in self.store.picks}
-        pools: tuple[dict, dict, dict] = ({}, {}, {})  # valor, complemento, alta probabilidade
-        best, fillers, high = pools
+        pools: tuple[dict, dict, dict, dict] = ({}, {}, {}, {})  # valor, complemento, alta probabilidade, solução
+        best, fillers, high, closest = pools
         offers: dict[tuple[str, str], list[OddsEvent]] = {}
         references: dict[tuple[str, str], Probabilities] = {}
         unpriced: dict[str, set[tuple[datetime, str]]] = {}
@@ -464,7 +490,8 @@ class DailyAnalysis:
             args = (league.name, league.code, event, home, away, reference)
             found = (self.finder.best_bet(*args, False, books, reference),
                      self.finder.best_bet(*args, True, books, reference),
-                     self.finder.high_probability(*args, books, reference))
+                     self.finder.high_probability(*args, books, reference),
+                     self.finder.closest(*args, books, reference, *self._solution_limits))
             for pool, bet in zip(pools, found, strict=True):
                 if bet:
                     bet.prediction = None  # a "previsão" é a da própria Pinnacle: não há modelo para mostrar
@@ -476,7 +503,7 @@ class DailyAnalysis:
         if missing:
             warnings.append(f"{league.name}: {missing} jogo(s) sem preço da Pinnacle (sem ele, não há aposta)")
         return LeagueScan(list(best.values()), [b for key, b in fillers.items() if key not in best], len(offers), [],
-                          warnings, list(high.values()), unpriced=missing)
+                          warnings, list(high.values()), unpriced=missing, closest=list(closest.values()))
 
     def _add_corners(self, fitted: FittedCorners | None, league: League, event: OddsEvent, home: str, away: str,
                      prediction: Probabilities, reference: Probabilities | None, books: list[MarketBook],
@@ -498,15 +525,15 @@ class DailyAnalysis:
         return game.prediction, books + corner_books
 
     def _corner_bets(self, games: list[CornerGame], candidates: list[ValueBet], fillers: list[ValueBet],
-                     high: list[ValueBet],
-                     warnings: list[str]) -> tuple[list[ValueBet], list[ValueBet], list[ValueBet]]:
+                     high: list[ValueBet], closest: list[ValueBet], warnings: list[str]
+                     ) -> tuple[list[ValueBet], list[ValueBet], list[ValueBet], list[ValueBet]]:
         """Pede os cantos da Pinnacle para os jogos escolhidos da execução e volta a avaliar esses jogos.
 
         A melhor aposta de cada jogo com o preço de cantos (de qualquer mercado) fica no lugar da que havia se tiver
         mais valor (uma aposta por jogo); um jogo que passa a ter aposta de valor deixa de ter a de complemento.
         """
         if self.corners is None:
-            return candidates, fillers, high
+            return candidates, fillers, high, closest
         for game, reference in self.corners.price(games, self._credits, warnings):
             league, args = game.league, (game.event, game.home, game.away, game.prediction)
             candidates = self._merge(candidates, self.finder.best_bet(
@@ -515,8 +542,15 @@ class DailyAnalysis:
                 league.name, league.code, *args, True, game.books, reference), game.context)
             high = self._merge(high, self.finder.high_probability(
                 league.name, league.code, *args, game.books, reference), game.context)
+            closest = self._merge(closest, self.finder.closest(
+                league.name, league.code, *args, game.books, reference, *self._solution_limits), game.context)
         taken = {(b.league_code, b.home, b.away) for b in candidates}
-        return candidates, [b for b in fillers if (b.league_code, b.home, b.away) not in taken], high
+        return candidates, [b for b in fillers if (b.league_code, b.home, b.away) not in taken], high, closest
+
+    @property
+    def _solution_limits(self) -> tuple[float, float]:
+        """Hipótese e odd mínimas das candidatas à solução do dia (config.yaml, strategy.solution_*)."""
+        return self.settings.strategy.solution_min_probability, self.settings.strategy.solution_min_odds
 
     @staticmethod
     def _merge(pool: list[ValueBet], bet: ValueBet | None, context: dict) -> list[ValueBet]:
@@ -602,8 +636,10 @@ class DailyAnalysis:
         start, end = window
         events, warnings = [], []
         for bookmaker in self.bookmakers:
+            if not bookmaker.covers(league.key):
+                continue
             try:
-                found = [e for e in bookmaker.fetch(league.betclic_id) if start <= e.kickoff <= end]
+                found = [e for e in bookmaker.fetch(league.key) if start <= e.kickoff <= end]
                 events += found
                 self._full_events += sum(not e.result_only for e in found)
             except BookmakerUnavailable as exc:

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -22,6 +22,10 @@ from . import markets
 from .results import MatchResult
 from .scores import EspnScores
 from .value import ValueBet
+
+# Desde quando valem as regras atuais: só apostas com valor positivo contra a Pinnacle. Antes havia complementos com
+# valor negativo, e o CLV deles não diz nada sobre a estratégia de agora. Mudar esta data se as regras mudarem.
+RULES_SINCE = datetime(2026, 12, 16, 14, 23, tzinfo=UTC)
 
 
 class StateStore:
@@ -63,8 +67,10 @@ class Performance:
         staked: Soma das stakes (fração da banca).
         profit: Lucro (fração da banca; negativo = prejuízo).
         pending: Apostas ainda por liquidar.
-        clv: CLV médio das apostas que o têm (None se nenhuma tiver).
-        clv_count: Quantas apostas têm CLV.
+        clv: CLV médio das apostas das regras atuais que o têm (None se nenhuma tiver; ver RULES_SINCE).
+        clv_count: Quantas dessas apostas têm CLV.
+        old_clv: CLV médio das apostas feitas com as regras antigas (None se nenhuma tiver).
+        old_clv_count: Quantas apostas antigas têm CLV.
         expected_won: Vitórias esperadas pelas probabilidades no momento da aposta.
     """
 
@@ -75,6 +81,8 @@ class Performance:
     pending: int
     clv: float | None = None
     clv_count: int = 0
+    old_clv: float | None = None
+    old_clv_count: int = 0
     expected_won: float = 0.0
 
     @property
@@ -107,7 +115,7 @@ class PickHistory:
                 "selection_label": bet.selection_label, "odds": bet.odds, "stake": bet.stake,
                 "probability": round(bet.probability, 4), "edge": round(bet.edge, 4), "filler": bet.filler,
                 "verdict": bet.verdict, "kickoff": bet.event.kickoff.isoformat(), "status": "pending", "profit": 0.0,
-                "high": bet.high, "bookmaker": bet.event.bookmaker,
+                "high": bet.high, "solution": bet.solution, "bookmaker": bet.event.bookmaker,
                 "issued_at": issued_at.isoformat() if issued_at else None,
                 "boosted_from": bet.event.boosted.get(bet.selection) if bet.market == "1x2" else None,
                 "reference_probability": None if bet.reference_probability is None
@@ -196,29 +204,47 @@ class PickHistory:
         return settled
 
     def add_closing(self, results: list[MatchResult]) -> int:
-        """Junta o CLV às apostas que ainda não o têm, com as odds de fecho de referência dos resultados.
+        """Acerta o CLV das apostas com as odds de fecho de referência dos resultados.
 
-        Só para o resultado final e a linha de 2,5 golos (as que o football-data traz). Devolve quantas mudaram.
+        Só para o resultado final e a linha de 2,5 golos (as que o football-data traz). Um CLV já guardado é refeito,
+        e apagado se o fecho do jogo já não servir (ver results.CLOSING_OVERROUND). Devolve quantas mudaram.
         """
-        index = {(r.league, r.home, r.away): r for r in results if r.closing}
+        index = {(r.league, r.home, r.away): r for r in results}
         added = 0
         for pick in self.picks:
-            if "clv" in pick:
-                continue
             result = index.get((pick["league"], pick["home"], pick["away"]))
             kickoff = datetime.fromisoformat(pick["kickoff"]).date()
             if not result or abs((result.day - kickoff).days) > 1:
                 continue
             closing = result.closing.get(pick.get("market", "1x2"), {}).get(pick["selection"])
+            before = pick.pop("clv", None)
             if closing is not None:
                 pick["clv"] = round(pick["odds"] * closing - 1, 4)
-                added += 1
+            added += pick.get("clv") != before
         return added
 
     def performance(self, today: date, days: int | None = None) -> Performance:
-        """Resumo das apostas (com stake) dos últimos `days` dias (None = todas); sem a lista "alta probabilidade"."""
+        """Resumo das apostas (com stake) dos últimos `days` dias (None = todas); sem a lista "alta probabilidade" nem
+        as soluções do dia escolhidas fora das apostas de valor (contam à parte: solution_performance)."""
         start = today - timedelta(days=days) if days else date.min
-        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start and not p.get("high")])
+        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start and not p.get("high")
+                          and not p.get("solution")])
+
+    def solution_performance(self, today: date, days: int | None = None) -> Performance:
+        """Resumo só das soluções do dia sem valor mínimo (para ver se a escolha pela leitura e pelo preço resulta)."""
+        start = today - timedelta(days=days) if days else date.min
+        return summarise([p for p in self.picks if date.fromisoformat(p["date"]) >= start and p.get("solution")])
+
+
+def current_rules(pick: dict) -> bool:
+    """Se a aposta foi feita com as regras atuais (as primeiras apostas não guardavam a hora: são antigas)."""
+    issued = pick.get("issued_at")
+    return bool(issued) and datetime.fromisoformat(issued) >= RULES_SINCE
+
+
+def _mean(values: list[float]) -> float | None:
+    """Média (None sem valores)."""
+    return sum(values) / len(values) if values else None
 
 
 def summarise(picks: list[dict]) -> Performance:
@@ -229,9 +255,11 @@ def summarise(picks: list[dict]) -> Performance:
     """
     picks = [p for p in picks if p.get("stake", 0) > 0]
     done = [p for p in picks if p["status"] in ("won", "lost")]
-    clvs = [p["clv"] for p in picks if p.get("clv") is not None]
+    measured = [p for p in picks if p.get("clv") is not None]
+    clvs = [p["clv"] for p in measured if current_rules(p)]
+    old = [p["clv"] for p in measured if not current_rules(p)]
     return Performance(settled=len(done), won=sum(p["status"] == "won" for p in done),
                        staked=sum(p["stake"] for p in done), profit=sum(p["profit"] for p in done),
                        pending=sum(p["status"] == "pending" for p in picks),
-                       clv=sum(clvs) / len(clvs) if clvs else None, clv_count=len(clvs),
+                       clv=_mean(clvs), clv_count=len(clvs), old_clv=_mean(old), old_clv_count=len(old),
                        expected_won=sum(p.get("probability", 0.0) for p in done))

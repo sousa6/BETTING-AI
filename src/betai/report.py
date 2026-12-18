@@ -1,7 +1,9 @@
 """Mensagens do Telegram (pt-PT, HTML): relatório da manhã e balanço da noite.
 
 Pensadas para ler no telemóvel. O relatório da manhã sai em várias mensagens:
-1. o resumo do dia: cabeçalho, uma linha por aposta (jogo, hora, seleção, odd, stake) e a lista "alta probabilidade";
+1. o resumo do dia: cabeçalho, a solução do dia, uma linha por aposta (jogo, hora, seleção, odd, stake) e a lista
+   "alta probabilidade"; logo a seguir, a mensagem da solução do dia (solution.py): a aposta, o preço e a leitura
+   tática do jogo;
 2. uma mensagem por aposta: o essencial em destaque (jogo, aposta, odd, casa, stake, hipótese, odd justa e mínima) e o
    "Porquê" detalhado por secções, com a conclusão de cada uma a negrito (explanation.py); sem secções (o LLM falhou),
    o porquê numa frase;
@@ -28,6 +30,7 @@ from .formatting import pct as _pct
 from .game_reader import GameReading
 from .markets import is_corner, is_half
 from .plans import PlanRecord
+from .solution import DaySolution
 from .strategy import Bet, Plan
 from .strategy_report import StrategySection
 from .tracker import Performance
@@ -45,6 +48,11 @@ READING_TITLES = {"build_up": "🧱 Construção e pressão", "transitions": "�
 READINGS_HEADER = ("🔎 <b>Como deve ser cada jogo</b>\n<i>Leitura de todos os jogos analisados. Explica o jogo, não é "
                    "indicação para apostar: a ordem do dia é a da primeira mensagem.</i>")
 __all__ = ["SEPARATOR", "TELEGRAM_LIMIT", "DayReport", "EveningReport", "ReportBuilder", "form_dots", "plain"]
+
+
+def _bets(count: int) -> str:
+    """Número de apostas por extenso: "1 aposta" ou "12 apostas"."""
+    return f"{count} aposta{'' if count == 1 else 's'}"
 
 
 @dataclass
@@ -71,6 +79,7 @@ class DayReport:
         unpriced: Jogos com odds nas casas mas sem preço da Pinnacle (sem ele, não há aposta).
         readings: Leitura de cada jogo analisado, com ou sem aposta (game_reader.py).
         result_only: As casas recusaram a leitura: só se viu o resultado final (1X2) de todos os jogos.
+        solution: Solução do dia (solution.py); None só sem nenhum jogo com odds.
     """
 
     day: date
@@ -92,6 +101,7 @@ class DayReport:
     unpriced: int = 0
     result_only: bool = False
     readings: list[GameReading] = field(default_factory=list)
+    solution: DaySolution | None = None
 
 
 @dataclass
@@ -193,7 +203,10 @@ class ReportBuilder:
             return ""
         line = f"📒 {label}: {perf.won} de {perf.settled} ganhas · {self.signed(perf.profit)}"
         if perf.clv is not None:
-            line += f" · CLV {'+' if perf.clv >= 0 else ''}{_pct(perf.clv)}"
+            line += f" · CLV {'+' if perf.clv >= 0 else ''}{_pct(perf.clv)} ({_bets(perf.clv_count)})"
+        if perf.old_clv is not None:
+            line += (f" · CLV das regras antigas {'+' if perf.old_clv >= 0 else ''}{_pct(perf.old_clv)} "
+                     f"({_bets(perf.old_clv_count)})")
         return line
 
     # ------------------------------------------------------------ manhã
@@ -404,6 +417,11 @@ class ReportBuilder:
                     f"banca</b>{euros}")
             head.append(line + (f" · {unstaked} complemento{'s' if unstaked != 1 else ''} sem stake (não apostar)"
                                 if unstaked else ""))
+        elif report.solution:
+            sol = report.solution
+            euros = f" ({_eur(sol.stake * self.bankroll)})" if self.bankroll else ""
+            head.append(f"📋 <b>Ordem do dia: só a solução do dia · {_pct(sol.stake, 2)} da banca</b>{euros}. "
+                        "Nenhuma odd passou o valor mínimo: a solução é a melhor opção que sobra, com stake mínima.")
         elif report.bets:
             head.append(f"📋 <b>Ordem do dia: não apostar (0% da banca).</b> Sem apostas com valor: "
                         f"{len(report.bets)} complemento{'s' if len(report.bets) != 1 else ''} sem stake.")
@@ -434,6 +452,8 @@ class ReportBuilder:
         if report.corners:
             head.append(f"<i>{escape(report.corners)}</i>")
         parts = ["\n".join(head)]
+        if report.solution:
+            parts.append(self.solution_line(report.solution, issued))
         if report.bets:
             parts.append("\n".join(self.summary_line(i, b, issued) for i, b in enumerate(report.bets)))
             if staked:
@@ -447,6 +467,79 @@ class ReportBuilder:
                 else "O porquê de cada aposta segue"
             parts.append(f"<i>{later} nas próximas mensagens.</i>")
         return "\n\n".join(parts)
+
+    def solution_line(self, solution: DaySolution, day: date) -> str:
+        """Linha da solução no resumo: o jogo, a aposta, a odd, a casa e a stake."""
+        bet = solution.bet
+        return (f"🎯 <b>Solução do dia: {escape(bet.selection_label)}</b>\n"
+                f"      {escape(bet.event.home)} – {escape(bet.event.away)} · {self.when(bet.event, day)}\n"
+                f"      odd {_odds(bet.odds)} na {escape(bet.event.bookmaker)} · 💰 <b>{_pct(solution.stake, 2)}</b>")
+
+    def solution_block(self, solution: DaySolution, day: date, games: int) -> str:
+        """Mensagem da solução do dia: a aposta, porquê esta, o preço com honestidade e a leitura tática do jogo.
+
+        Args:
+            solution: Solução do dia.
+            day: Dia em que o relatório sai (para as horas).
+            games: Jogos analisados (para dizer entre quantos foi escolhida).
+        """
+        bet, reading = solution.bet, solution.reading
+        lines = ["🎯 <b>Solução do dia</b>",
+                 f"⚽ <b>{escape(bet.event.home)} – {escape(bet.event.away)}</b>",
+                 f"🏆 {escape(bet.league)} · {self.when(bet.event, day)}",
+                 f"✅ <b>{escape(bet.selection_label)}</b> · odd {_odds(bet.odds)} na {escape(bet.event.bookmaker)} · "
+                 f"💰 <b>{_pct(solution.stake, 2)}</b>" + (f" ({_eur(solution.stake * self.bankroll)})"
+                                                         if self.bankroll else "")]
+        lines.append(f"🧭 <b>Porquê esta:</b> {self.solution_reason(solution, games)}")
+        lines.append(self.solution_price(solution))
+        lines.append(f"🧠 <b>Leitura tática:</b> {self.solution_lean(solution)}")
+        if reading:
+            lines += [f"<b>{READING_TITLES[topic]}:</b> {escape(text)}" for topic, text in reading.sections.items()
+                      if topic in ("fit", "transitions", "set_pieces", "players", "absences")]
+        if bet.verdict and bet.analysis and solution.source != "valor":
+            lines.append(f"📰 <b>Notícias:</b> {escape(plain(bet.analysis))}")
+        if bet.risks:
+            lines.append(f"⚠️ {escape(' · '.join(bet.risks))}")
+        return "\n".join(lines)
+
+    @staticmethod
+    def solution_reason(solution: DaySolution, games: int) -> str:
+        """Porque foi esta a escolhida (pela origem da solução)."""
+        if solution.source == "valor":
+            return "é a aposta de valor da lista com maior lucro esperado (stake × valor)."
+        if solution.source == "preco":
+            tie = {1: " A leitura tática acompanha-a, o que a pôs à frente das que tinham preço parecido.",
+                   -1: " A leitura tática inclina para o outro lado: ganhou pelo preço, não pelo jogo."}
+            return (f"de {games} jogos e todos os mercados, é a seleção com hipótese ≥ 50% mais perto do preço justo "
+                    "da Pinnacle (a que a casa cobra menos)." + tie.get(solution.support or 0, ""))
+        return ("sem preço da Pinnacle em nenhum jogo, é o resultado para que a leitura tática inclina (ou o mais "
+                "provável, se nenhuma inclinar), à melhor odd das casas.")
+
+    def solution_price(self, solution: DaySolution) -> str:
+        """Linha do preço: hipótese, odd justa e quanto a casa paga a mais ou cobra a mais."""
+        bet = solution.bet
+        if not solution.measured:
+            return (f"⚖️ Hipótese {_pct(bet.probability, 0)} <i>(média das casas sem margem: sem a Pinnacle o valor "
+                    "não se mede)</i>")
+        head = f"⚖️ Hipótese {_pct(bet.probability, 0)} · odd justa {_odds(1 / bet.probability)} (Pinnacle)"
+        if bet.edge > 0:
+            return f"{head} · valor <b>+{_pct(bet.edge)}</b>"
+        return (f"{head} · a casa cobra <b>{_pct(-bet.edge)}</b> a mais do que o preço justo\n"
+                "<i>Não é uma aposta de valor: é a menos cara do dia. Por isso a stake é a mínima.</i>")
+
+    @staticmethod
+    def solution_lean(solution: DaySolution) -> str:
+        """Para que lado inclina a leitura do jogo e se a aposta a acompanha."""
+        reading, bet = solution.reading, solution.bet
+        if reading is None:
+            return "sem leitura deste jogo (faltaram dados)."
+        side = {"home": f"favorece o {bet.event.home}", "away": f"favorece o {bet.event.away}",
+                "draw": "aponta para um jogo equilibrado, com o empate em aberto"}.get(reading.lean)
+        if side is None:
+            return "o jogo está equilibrado no papel: a escolha vem do preço."
+        agree = {1: "a aposta vai no mesmo sentido.", -1: "a aposta vai no sentido contrário (decidiu o preço).",
+                 0: "a aposta não depende de quem ganha.", None: "a aposta é de cantos, não depende do resultado."}
+        return f"{escape(side)}; {agree[solution.support]}"
 
     def footer(self, report: DayReport) -> str:
         """Fecho do relatório: jogos retirados, acumulado, avisos e o aviso legal."""
@@ -474,9 +567,11 @@ class ReportBuilder:
                    if report.strategy else "", self.footer(report)]
         closing = [c for c in closing if c]
         readings = self.readings(report.readings, issued)
+        solution = [self.solution_block(report.solution, issued, report.matches_analysed)] if report.solution else []
         if not report.bets and not report.high and not readings:
-            return split_messages([self.summary(report), SEPARATOR, *self._separated(closing)])
-        messages = split_messages([self.summary(report)])
+            return split_messages([self.summary(report), *[b for s in solution for b in (SEPARATOR, s)],
+                                   SEPARATOR, *self._separated(closing)])
+        messages = split_messages([self.summary(report)]) + (split_messages(solution) if solution else [])
         for i, bet in enumerate(report.bets):
             messages += split_messages([self.bet_block(i, bet, issued)])
         if report.high:

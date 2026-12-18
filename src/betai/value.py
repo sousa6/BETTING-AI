@@ -11,7 +11,8 @@ Stake = fração de Kelly (por omissão 1/4) da Kelly completa, com limites por 
     Kelly completa f* = (p × odd − 1) / (odd − 1)
 
 Regra de base: nenhuma aposta sai sem valor esperado positivo, seja de valor, de complemento ou da lista "alta
-probabilidade". Se nenhuma o tiver, o relatório diz para não apostar.
+probabilidade". A solução do dia (solution.py) é a exceção à vista: num dia sem valor é a seleção mais perto do preço
+justo (closest), com stake pequena, e o relatório diz quanto a casa cobra a mais.
 
 Complementos: quando há menos de min_picks apostas com valor, o relatório junta as melhores das restantes que tenham
 valor esperado positivo mas abaixo do mínimo exigido, com uma stake fixa pequena (filler_stake). Se não houver que
@@ -99,6 +100,8 @@ class ValueBet:
         required_edge: Valor mínimo que a aposta teve de cumprir (None = o min_edge das regras).
         sections: Explicação por secções do LLM (explanation.Section), validada; vazia = sem análise detalhada.
         coverage: O que foi consultado para a análise e o que faltou (explanation.coverage).
+        solution: True se é a solução do dia escolhida fora das apostas de valor (pode ter valor ≤ 0; ver
+            solution.py): fica fora dos totais das apostas de valor.
     """
 
     league: str
@@ -128,6 +131,7 @@ class ValueBet:
     required_edge: float | None = None
     sections: list = field(default_factory=list)
     coverage: str = ""
+    solution: bool = False
 
     @property
     def selection_label(self) -> str:
@@ -182,15 +186,52 @@ class ValueFinder:
         high_probability_min_odds, com valor esperado positivo; entre as que cumprem, a de maior valor. Sem stake.
         """
         r = self.rules
+        bet = self._likeliest(league, code, event, home, away, prediction, books, reference, r.high_probability,
+                              r.high_probability_min_odds, need_value=True)
+        if bet:
+            bet.high = True
+        return bet
+
+    def closest(self, league: str, code: str, event: OddsEvent, home: str, away: str, prediction: Probabilities,
+                books: list[MarketBook] | None, reference: Probabilities | None, min_probability: float,
+                min_odds: float) -> ValueBet | None:
+        """A seleção do jogo mais perto do preço justo da Pinnacle (maior valor, mesmo ≤ 0), para a solução do dia.
+
+        Só com o preço da Pinnacle (sem ele não se sabe quanto a casa cobra) e com as mesmas exclusões dos derivados
+        e dos cantos. Sem stake: a stake da solução é decidida em solution.py.
+
+        Args:
+            min_probability: Hipótese mínima da seleção.
+            min_odds: Odd mínima da seleção.
+        """
+        if reference is None:
+            return None
+        bet = self._likeliest(league, code, event, home, away, prediction, books, reference, min_probability,
+                              min_odds, need_value=False)
+        if bet and bet.reference_probability is None:
+            return None
+        if bet:
+            bet.solution = True
+        return bet
+
+    def _likeliest(self, league: str, code: str, event: OddsEvent, home: str, away: str,
+                   prediction: Probabilities, books: list[MarketBook] | None, reference: Probabilities | None,
+                   min_probability: float, min_odds: float, need_value: bool) -> ValueBet | None:
+        """A seleção de maior valor do jogo entre as que têm hipótese ≥ min_probability e odd ≥ min_odds.
+
+        Args:
+            need_value: True = só seleções com valor esperado positivo.
+        """
+        r = self.rules
         main = MarketBook("1x2", tuple(Selection("1x2", k, "", event.odds[k]) for k in SELECTIONS))
         best: ValueBet | None = None
         for book in [main, *(books or [])]:
             fair = fair_book(book)
             for sel in book.selections:
-                if sel.odds < r.high_probability_min_odds:
+                if sel.odds < min_odds:
                     continue
                 probability, model_p, reference_p = self._probability(prediction, sel, fair[sel.key], reference)
-                if probability is None or probability < r.high_probability or probability * sel.odds <= 1:
+                if probability is None or probability < min_probability or (need_value and probability * sel.odds <= 1):
                     continue
                 if self.derived(sel, reference) and (self._unreliable(sel, reference)
                                                      or probability * sel.odds - 1 > r.derived_max_edge):
@@ -199,7 +240,7 @@ class ValueFinder:
                     continue
                 bet = ValueBet(league, code, event, home, away, sel.key, sel.odds, model_p, fair[sel.key],
                                probability, probability * sel.odds - 1, prediction=prediction, market=sel.market,
-                               label=sel.label, high=True, reference_probability=reference_p)
+                               label=sel.label, reference_probability=reference_p)
                 if best is None or bet.edge > best.edge:
                     best = bet
         return best

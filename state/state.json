@@ -1,7 +1,7 @@
 {
  "meta": {
-  "last_report": "2026-12-17",
-  "last_evening": "2026-12-16"
+  "last_report": "2026-12-18",
+  "last_evening": "2026-12-17"
  },
  "team_names": {
   "P1": {
@@ -117,7 +117,8 @@
    "Hellas Verona": "Verona",
    "Bolonha": "Bologna",
    "US Lecce": "Lecce",
-   "Como 1907": "Como"
+   "Como 1907": "Como",
+   "Inter Milan": "Inter"
   },
   "D1": {
    "Hamburger SV": "Hamburg",
@@ -153,7 +154,8 @@
    "Augsburgo": "Augsburg",
    "Borussia M'gladbach": "M'gladbach",
    "Estugarda": "Stuttgart",
-   "Colónia": "FC Koln"
+   "Colónia": "FC Koln",
+   "FSV Mainz 05": "Mainz"
   },
   "F1": {
    "Auxerre": "Auxerre",
@@ -342,6 +344,146 @@
    "Nordsjælland": "FC Nordsjaelland",
    "Kuopio PS": "KuPS Kuopio",
    "Aarhus GF": "AGF Aarhus"
+  },
+  "N1": {
+   "SC Telstar": "Telstar",
+   "Willem II": "Willem II",
+   "ADO Den Haag": "Den Haag",
+   "AZ Alkmaar": "AZ Alkmaar",
+   "Excelsior": "Excelsior",
+   "FC Groningen": "Groningen",
+   "FC Twente": "Twente",
+   "FC Utrecht": "Utrecht",
+   "FC Volendam": "Volendam",
+   "Fortuna Sittard": "For Sittard",
+   "Go Ahead Eagles": "Go Ahead Eagles",
+   "Heerenveen": "Heerenveen",
+   "NAC Breda": "NAC Breda",
+   "NEC Nijmegen": "Nijmegen",
+   "PSV Eindhoven": "PSV Eindhoven",
+   "SC Cambuur": "Cambuur",
+   "Sparta Rotterdam": "Sparta Rotterdam",
+   "Telstar": "Telstar",
+   "Ajax Amsterdam": "Ajax",
+   "Feyenoord Rotterdam": "Feyenoord",
+   "Heracles Almelo": "Heracles",
+   "PEC Zwolle": "Zwolle"
+  },
+  "D2": {
+   "1. FC Nürnberg": "Nurnberg",
+   "VfL Osnabrück": "Osnabruck",
+   "Holstein Kiel": "Holstein Kiel",
+   "FC Energie Cottbus": "Cottbus",
+   "VfL Wolfsburg": "Wolfsburg",
+   "Karlsruher SC": "Karlsruhe",
+   "FC St. Pauli": "St Pauli",
+   "Arminia Bielefeld": "Bielefeld",
+   "Dynamo Dresden": "Dresden",
+   "Hertha Berlin": "Hertha",
+   "1. FC Heidenheim 1846": "Heidenheim",
+   "1. FC Magdeburg": "Magdeburg",
+   "Fortuna Düsseldorf": "Fortuna Dusseldorf",
+   "Hannover 96": "Hannover",
+   "Kaiserslautern": "Kaiserslautern",
+   "Preußen Münster": "Preußen Münster",
+   "SC Paderborn 07": "Paderborn",
+   "SV Darmstadt 98": "Darmstadt",
+   "SV Elversberg": "Elversberg",
+   "Schalke 04": "Schalke 04",
+   "SpVgg Greuther Fürth": "Greuther Furth",
+   "St. Pauli": "St Pauli",
+   "VfL Bochum": "Bochum",
+   "VfL Osnabruck": "Osnabruck",
+   "Energie Cottbus": "Cottbus",
+   "TSV Eintracht Braunschweig": "Braunschweig"
+  },
+  "I2": {
+   "Cremonese": "Cremonese",
+   "Hellas Verona": "Verona",
+   "Carrarese": "Carrarese",
+   "Avellino": "Avellino",
+   "Benevento": "Benevento",
+   "Pisa": "Pisa",
+   "Padova": "Padova",
+   "Cesena FC": "Cesena",
+   "Juve Stabia": "Juve Stabia",
+   "Mantova": "Mantova",
+   "Vicenza": "Vicenza",
+   "Südtirol": "Sudtirol",
+   "Arezzo": "Arezzo",
+   "Ascoli": "Ascoli",
+   "Bari": "Bari",
+   "Catanzaro": "Catanzaro",
+   "Cesena": "Cesena",
+   "Empoli": "Empoli",
+   "Frosinone": "Frosinone",
+   "Modena": "Modena",
+   "Monza": "Monza",
+   "Palermo": "Palermo",
+   "Pescara": "Pescara",
+   "Reggiana": "Reggiana",
+   "Sampdoria": "Sampdoria",
+   "Spezia": "Spezia",
+   "Sudtirol": "Sudtirol",
+   "US Avellino": "Avellino",
+   "Venezia": "Venezia",
+   "Virtus Entella": "Virtus Entella"
+  },
+  "T1": {
+   "Goztepe": "Goztep",
+   "Kasimpasa SK": "Kasimpasa",
+   "Fenerbahce": "Fenerbahce",
+   "Amed SK": "Amedspor",
+   "Eyüpspor": "Eyupspor",
+   "Torku Konyaspor": "Konyaspor",
+   "Basaksehir": "Buyuksehyr",
+   "Erzurum BB": "Erzurumspor",
+   "Alanyaspor": "Alanyaspor",
+   "Antalyaspor": "Antalyaspor",
+   "Besiktas": "Besiktas",
+   "Eyupspor": "Eyupspor",
+   "Fatih Karagümrük": "Karagumruk",
+   "Galatasaray": "Galatasaray",
+   "Gaziantep FK": "Gaziantep",
+   "Genclerbirligi": "Genclerbirligi",
+   "Kasimpasa": "Kasimpasa",
+   "Kayserispor": "Kayserispor",
+   "Kocaelispor": "Kocaelispor",
+   "Konyaspor": "Konyaspor",
+   "Samsunspor": "Samsunspor",
+   "Trabzonspor": "Trabzonspor",
+   "Çorum FK": "Corum",
+   "Amed SFK": "Amedspor",
+   "Caykur Rizespor": "Rizespor",
+   "Istanbul Basaksehir": "Buyuksehyr"
+  },
+  "FR-TACA": {
+   "Nîmes Olympique": "Nîmes Olympique",
+   "Cannes": "Cannes",
+   "Stade de Reims": "Stade de Reims",
+   "FC Rouen": "FC Rouen",
+   "Nice": "Nice",
+   "Toulouse": "Toulouse",
+   "Aviron Bayonnais FC": "Aviron Bayonnais FC",
+   "Angers": "Angers",
+   "Clermont": "Clermont",
+   "Red Star": "Red Star",
+   "FC Versailles": "FC Versailles",
+   "Nantes": "Nantes",
+   "Stade Bordelais": "Stade Bordelais",
+   "Lorient": "Lorient",
+   "CA Pontarlier": "CA Pontarlier",
+   "Saint Etienne": "Saint Etienne",
+   "Les Ulis": "Les Ulis",
+   "Saint-Ouen-l'Aumône": "Saint-Ouen-l'Aumône",
+   "FC Limonest": "FC Limonest",
+   "Annecy FC": "Annecy FC",
+   "FC Chambly Oise": "FC Chambly Oise",
+   "SAS Épinal": "SAS Épinal",
+   "Saint-Pryvé Saint-Hilaire": "Saint-Pryvé Saint-Hilaire",
+   "Orléans": "Orléans",
+   "Thaon": "Thaon",
+   "US Quevilly-Rouen": "US Quevilly-Rouen"
   }
  },
  "picks": [
@@ -849,6 +991,243 @@
    "status": "settled",
    "profit": 0.0,
    "alternative": null
+  },
+  {
+   "date": "2026-12-18",
+   "issued_at": "2026-12-18T09:11:12.009019+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  }
+ ],
+ "readings": [
+  {
+   "date": "2026-12-18",
+   "league": "SA1",
+   "home": "Al-Taawoun",
+   "away": "Al-Faisaly KSA FC",
+   "kickoff": "2026-12-18T14:45:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.4668,
+    0.2638,
+    0.2694
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "T1",
+   "home": "Amedspor",
+   "away": "Goztep",
+   "kickoff": "2026-12-18T17:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.4066,
+    0.2712,
+    0.3222
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "T1",
+   "home": "Kasimpasa",
+   "away": "Fenerbahce",
+   "kickoff": "2026-12-18T17:00:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.1256,
+    0.1808,
+    0.6936
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Nice",
+   "away": "Toulouse",
+   "kickoff": "2026-12-18T17:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.4077,
+    0.2612,
+    0.3311
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Nîmes Olympique",
+   "away": "Cannes",
+   "kickoff": "2026-12-18T17:00:00+00:00",
+   "lean": "none",
+   "reference": [
+    0.392,
+    0.2623,
+    0.3457
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Stade de Reims",
+   "away": "FC Rouen",
+   "kickoff": "2026-12-18T17:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.573,
+    0.2431,
+    0.1839
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "D2",
+   "home": "Cottbus",
+   "away": "Holstein Kiel",
+   "kickoff": "2026-12-18T17:30:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.2471,
+    0.2341,
+    0.5188
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "I1",
+   "home": "Frosinone",
+   "away": "Lazio",
+   "kickoff": "2026-12-18T17:30:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.2982,
+    0.2407,
+    0.4611
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "D2",
+   "home": "Nurnberg",
+   "away": "Osnabruck",
+   "kickoff": "2026-12-18T17:30:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.5133,
+    0.2466,
+    0.2402
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "N1",
+   "home": "Telstar",
+   "away": "Willem II",
+   "kickoff": "2026-12-18T19:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.595,
+    0.2253,
+    0.1796
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "D1",
+   "home": "Bayern Munich",
+   "away": "Werder Bremen",
+   "kickoff": "2026-12-18T19:30:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.7324,
+    0.1498,
+    0.1178
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "I2",
+   "home": "Verona",
+   "away": "Cremonese",
+   "kickoff": "2026-12-18T19:30:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.5079,
+    0.2695,
+    0.2225
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Aviron Bayonnais FC",
+   "away": "Angers",
+   "kickoff": "2026-12-18T19:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.1853,
+    0.236,
+    0.5787
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Clermont",
+   "away": "Red Star",
+   "kickoff": "2026-12-18T19:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.2916,
+    0.285,
+    0.4234
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "FC Versailles",
+   "away": "Nantes",
+   "kickoff": "2026-12-18T19:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.3043,
+    0.2895,
+    0.4062
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "I1",
+   "home": "Lecce",
+   "away": "Inter",
+   "kickoff": "2026-12-18T19:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.0923,
+    0.1519,
+    0.7558
+   ]
+  },
+  {
+   "date": "2026-12-18",
+   "league": "FR-TACA",
+   "home": "Stade Bordelais",
+   "away": "Lorient",
+   "kickoff": "2026-12-18T19:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.043,
+    0.0659,
+    0.8911
+   ]
   }
  ],
  "readings": []

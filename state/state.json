@@ -1,7 +1,7 @@
 {
  "meta": {
   "last_report": "2026-12-17",
-  "last_evening": "2026-12-16"
+  "last_evening": "2026-12-17"
  },
  "team_names": {
   "P1": {
@@ -851,5 +851,6 @@
    "profit": 0.0,
    "alternative": null
   }
- ]
+ ],
+ "readings": []
 }

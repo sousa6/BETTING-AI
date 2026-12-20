@@ -1,7 +1,7 @@
 {
  "meta": {
   "last_report": "2026-12-19",
-  "last_evening": "2026-12-18"
+  "last_evening": "2026-12-19"
  },
  "team_names": {
   "P1": {
@@ -965,14 +965,15 @@
    "filler": false,
    "verdict": "confirm",
    "kickoff": "2026-12-19T12:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.0091,
    "high": false,
    "solution": false,
    "bookmaker": "Betclic FR",
    "issued_at": "2026-12-19T09:10:50.737915+00:00",
    "boosted_from": null,
-   "reference_probability": 0.4705
+   "reference_probability": 0.4705,
+   "score": "1-0"
   }
  ],
  "plans": [
@@ -1154,8 +1155,8 @@
      "odds": 2.22,
      "stake": 0.0091,
      "listed": 0.0091,
-     "status": "pending",
-     "profit": 0.0,
+     "status": "lost",
+     "profit": -0.0091,
      "legs": [
       {
        "league": "FR-TACA",
@@ -1173,8 +1174,8 @@
      ]
     }
    ],
-   "status": "pending",
-   "profit": 0.0,
+   "status": "settled",
+   "profit": -0.0091,
    "alternative": null
   }
  ],

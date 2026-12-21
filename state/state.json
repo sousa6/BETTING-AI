@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-20",
+  "last_report": "2026-12-21",
   "last_evening": "2026-12-20"
  },
  "team_names": {
@@ -35,7 +35,8 @@
    "Nacional": "Nacional",
    "Moreirense FC": "Moreirense",
    "CF Estrela": "Estrela",
-   "Vitória SC": "Guimaraes"
+   "Vitória SC": "Guimaraes",
+   "Famalicão": "Famalicao"
   },
   "E0": {
    "AFC Bournemouth": "Bournemouth",
@@ -97,7 +98,8 @@
    "Málaga CF": "Malaga",
    "Deportivo Alavés": "Alaves",
    "CA Osasuna": "Osasuna",
-   "Deportivo La Coruña": "La Coruna"
+   "Deportivo La Coruña": "La Coruna",
+   "Athletic Bilbao": "Ath Bilbao"
   },
   "I1": {
    "Udinese": "Udinese",
@@ -299,7 +301,8 @@
    "Al Taawon": "Al-Taawoun",
    "Al Taawoun": "Al-Taawoun",
    "Al Faisaly": "Al-Faisaly KSA FC",
-   "Al-Hilal SFC": "Al-Hilal"
+   "Al-Hilal SFC": "Al-Hilal",
+   "Al-Shabab": "Al-Shabab"
   },
   "EU-ECL": {
    "Inter Club d'Escaldes": "Inter Club d'Escaldes",
@@ -615,7 +618,9 @@
    "Andorra CF": "Andorra",
    "Cádiz CF": "Cadiz",
    "CD Castellón": "Castellon",
-   "Granada CF": "Granada"
+   "Granada CF": "Granada",
+   "CD Eldense": "Eldense",
+   "Celta Fortuna": "Celta B"
   }
  },
  "picks": [
@@ -1032,6 +1037,34 @@
    "boosted_from": null,
    "reference_probability": 0.7099,
    "score": "3-2"
+  },
+  {
+   "date": "2026-12-21",
+   "league": "P1",
+   "home": "Famalicao",
+   "away": "Porto",
+   "match": "Famalicão - FC Porto",
+   "event_home": "Famalicão",
+   "event_away": "FC Porto",
+   "league_name": "Liga Portugal",
+   "market": "1x2",
+   "selection": "2",
+   "selection_label": "Vitória FC Porto",
+   "odds": 1.37,
+   "stake": 0.005,
+   "probability": 0.7084,
+   "edge": -0.0296,
+   "filler": false,
+   "verdict": "caution",
+   "kickoff": "2026-12-21T20:45:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "solution": true,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-21T09:10:58.369453+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.7084
   }
  ],
  "plans": [
@@ -1283,6 +1316,55 @@
     ],
     "status": "settled",
     "profit": 0.0019
+   }
+  },
+  {
+   "date": "2026-12-21",
+   "issued_at": "2026-12-21T09:10:58.369453+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": {
+    "mode": "solucao",
+    "p_profit": 0.7084,
+    "expected_profit": -0.00015,
+    "staked": 0.005,
+    "worst": -0.005,
+    "best": 0.0019,
+    "bets": [
+     {
+      "kind": "simples",
+      "bookmaker": "Betclic FR",
+      "odds": 1.37,
+      "stake": 0.005,
+      "listed": 0.0,
+      "status": "pending",
+      "profit": 0.0,
+      "legs": [
+       {
+        "league": "P1",
+        "home": "Famalicao",
+        "away": "Porto",
+        "market": "1x2",
+        "selection": "2",
+        "kickoff": "2026-12-21T20:45:00+00:00",
+        "label": "Vitória FC Porto",
+        "match": "Famalicão – FC Porto",
+        "odds": 1.37,
+        "probability": 0.7084,
+        "kind": "solution"
+       }
+      ]
+     }
+    ],
+    "status": "pending",
+    "profit": 0.0
    }
   }
  ],
@@ -2720,6 +2802,110 @@
     0.3631,
     0.3045,
     0.3324
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "SA1",
+   "home": "Al-Riyadh",
+   "away": "Al-Hilal",
+   "kickoff": "2026-12-21T14:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.0269,
+    0.0543,
+    0.9187
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "SA1",
+   "home": "Al-Ittihad",
+   "away": "Al-Shabab",
+   "kickoff": "2026-12-21T17:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.474,
+    0.2386,
+    0.2874
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "T1",
+   "home": "Trabzonspor",
+   "away": "Kocaelispor",
+   "kickoff": "2026-12-21T17:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.6349,
+    0.2113,
+    0.1537
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "P1",
+   "home": "Rio Ave",
+   "away": "Benfica",
+   "kickoff": "2026-12-21T18:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.037,
+    0.07,
+    0.893
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "SP2",
+   "home": "Celta B",
+   "away": "Eldense",
+   "kickoff": "2026-12-21T19:30:00+00:00",
+   "lean": "draw",
+   "reference": [
+    0.3433,
+    0.2792,
+    0.3775
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "SP1",
+   "home": "Ath Bilbao",
+   "away": "Betis",
+   "kickoff": "2026-12-21T20:00:00+00:00",
+   "lean": "none",
+   "reference": [
+    0.5079,
+    0.2441,
+    0.248
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "E0",
+   "home": "Chelsea",
+   "away": "Aston Villa",
+   "kickoff": "2026-12-21T20:00:00+00:00",
+   "lean": "none",
+   "reference": [
+    0.4846,
+    0.252,
+    0.2634
+   ]
+  },
+  {
+   "date": "2026-12-21",
+   "league": "P1",
+   "home": "Famalicao",
+   "away": "Porto",
+   "kickoff": "2026-12-21T20:45:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.1055,
+    0.1862,
+    0.7084
    ]
   }
  ]

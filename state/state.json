@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-21",
+  "last_report": "2026-12-22",
   "last_evening": "2026-12-21"
  },
  "team_names": {
@@ -1036,7 +1036,8 @@
    "issued_at": "2026-12-20T09:10:44.922477+00:00",
    "boosted_from": null,
    "reference_probability": 0.7099,
-   "score": "3-2"
+   "score": "3-2",
+   "clv": -0.0304
   },
   {
    "date": "2026-12-21",
@@ -1065,7 +1066,36 @@
    "issued_at": "2026-12-21T09:10:58.369453+00:00",
    "boosted_from": null,
    "reference_probability": 0.7084,
-   "score": "3-4"
+   "score": "3-4",
+   "clv": 0.0106
+  },
+  {
+   "date": "2026-12-22",
+   "league": "P1",
+   "home": "Sp Braga",
+   "away": "Academico Viseu",
+   "match": "Braga - Académico de Viseu",
+   "event_home": "Braga",
+   "event_away": "Académico de Viseu",
+   "league_name": "Liga Portugal",
+   "market": "1x2",
+   "selection": "1",
+   "selection_label": "Vitória Braga",
+   "odds": 1.41,
+   "stake": 0.005,
+   "probability": 0.6741,
+   "edge": -0.0496,
+   "filler": false,
+   "verdict": "confirm",
+   "kickoff": "2026-12-22T18:45:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "solution": true,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-22T09:10:48.193012+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.6741
   }
  ],
  "plans": [
@@ -1366,6 +1396,55 @@
     ],
     "status": "settled",
     "profit": 0.0019
+   }
+  },
+  {
+   "date": "2026-12-22",
+   "issued_at": "2026-12-22T09:10:48.193012+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": {
+    "mode": "solucao",
+    "p_profit": 0.6741,
+    "expected_profit": -0.00025,
+    "staked": 0.005,
+    "worst": -0.005,
+    "best": 0.0021,
+    "bets": [
+     {
+      "kind": "simples",
+      "bookmaker": "Betclic FR",
+      "odds": 1.41,
+      "stake": 0.005,
+      "listed": 0.0,
+      "status": "pending",
+      "profit": 0.0,
+      "legs": [
+       {
+        "league": "P1",
+        "home": "Sp Braga",
+        "away": "Academico Viseu",
+        "market": "1x2",
+        "selection": "1",
+        "kickoff": "2026-12-22T18:45:00+00:00",
+        "label": "Vitória Braga",
+        "match": "Braga – Académico de Viseu",
+        "odds": 1.41,
+        "probability": 0.6741,
+        "kind": "solution"
+       }
+      ]
+     }
+    ],
+    "status": "pending",
+    "profit": 0.0
    }
   }
  ],
@@ -2907,6 +2986,32 @@
     0.1055,
     0.1862,
     0.7084
+   ]
+  },
+  {
+   "date": "2026-12-22",
+   "league": "P1",
+   "home": "Sp Braga",
+   "away": "Academico Viseu",
+   "kickoff": "2026-12-22T18:45:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.6741,
+    0.2002,
+    0.1258
+   ]
+  },
+  {
+   "date": "2026-12-22",
+   "league": "P1",
+   "home": "Sp Lisbon",
+   "away": "Estoril",
+   "kickoff": "2026-12-22T20:45:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.8373,
+    0.1019,
+    0.0608
    ]
   }
  ]

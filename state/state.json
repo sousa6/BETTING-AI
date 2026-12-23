@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-22",
+  "last_report": "2026-12-23",
   "last_evening": "2026-12-22"
  },
  "team_names": {
@@ -1097,6 +1097,34 @@
    "boosted_from": null,
    "reference_probability": 0.6741,
    "score": "3-2"
+  },
+  {
+   "date": "2026-12-23",
+   "league": "G1",
+   "home": "Olympiakos",
+   "away": "AEK",
+   "match": "Olympiakos Piraeus - AEK Athens",
+   "event_home": "Olympiakos Piraeus",
+   "event_away": "AEK Athens",
+   "league_name": "Super League Grécia",
+   "market": "1x2",
+   "selection": "1",
+   "selection_label": "Vitória Olympiakos Piraeus",
+   "odds": 1.82,
+   "stake": 0.005,
+   "probability": 0.5138,
+   "edge": -0.0648,
+   "filler": false,
+   "verdict": "confirm",
+   "kickoff": "2026-12-23T18:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "solution": true,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-23T09:10:50.551383+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.5138
   }
  ],
  "plans": [
@@ -1446,6 +1474,55 @@
     ],
     "status": "settled",
     "profit": 0.002
+   }
+  },
+  {
+   "date": "2026-12-23",
+   "issued_at": "2026-12-23T09:10:50.551383+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": {
+    "mode": "solucao",
+    "p_profit": 0.5138,
+    "expected_profit": -0.00032,
+    "staked": 0.005,
+    "worst": -0.005,
+    "best": 0.0041,
+    "bets": [
+     {
+      "kind": "simples",
+      "bookmaker": "Betclic FR",
+      "odds": 1.82,
+      "stake": 0.005,
+      "listed": 0.0,
+      "status": "pending",
+      "profit": 0.0,
+      "legs": [
+       {
+        "league": "G1",
+        "home": "Olympiakos",
+        "away": "AEK",
+        "market": "1x2",
+        "selection": "1",
+        "kickoff": "2026-12-23T18:00:00+00:00",
+        "label": "Vitória Olympiakos Piraeus",
+        "match": "Olympiakos Piraeus – AEK Athens",
+        "odds": 1.82,
+        "probability": 0.5138,
+        "kind": "solution"
+       }
+      ]
+     }
+    ],
+    "status": "pending",
+    "profit": 0.0
    }
   }
  ],
@@ -3013,6 +3090,19 @@
     0.8373,
     0.1019,
     0.0608
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "league": "G1",
+   "home": "Olympiakos",
+   "away": "AEK",
+   "kickoff": "2026-12-23T18:00:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.5138,
+    0.261,
+    0.2251
    ]
   }
  ]

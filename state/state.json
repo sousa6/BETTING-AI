@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-24",
+  "last_report": "2026-12-25",
   "last_evening": "2026-12-24"
  },
  "team_names": {
@@ -1096,7 +1096,8 @@
    "issued_at": "2026-12-22T09:10:48.193012+00:00",
    "boosted_from": null,
    "reference_probability": 0.6741,
-   "score": "3-2"
+   "score": "3-2",
+   "clv": -0.035
   },
   {
    "date": "2026-12-23",
@@ -1117,14 +1118,17 @@
    "filler": false,
    "verdict": "confirm",
    "kickoff": "2026-12-23T18:00:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.005,
    "high": false,
    "solution": true,
    "bookmaker": "Betclic FR",
    "issued_at": "2026-12-23T09:10:50.551383+00:00",
    "boosted_from": null,
-   "reference_probability": 0.5138
+   "reference_probability": 0.5138,
+   "score": "1-1",
+   "half_time": "1-0",
+   "clv": -0.0363
   }
  ],
  "plans": [
@@ -1502,8 +1506,8 @@
       "odds": 1.82,
       "stake": 0.005,
       "listed": 0.0,
-      "status": "pending",
-      "profit": 0.0,
+      "status": "lost",
+      "profit": -0.005,
       "legs": [
        {
         "league": "G1",
@@ -1521,13 +1525,27 @@
       ]
      }
     ],
-    "status": "pending",
-    "profit": 0.0
+    "status": "settled",
+    "profit": -0.005
    }
   },
   {
    "date": "2026-12-24",
    "issued_at": "2026-12-24T09:10:51.084554+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
+  },
+  {
+   "date": "2026-12-25",
+   "issued_at": "2026-12-25T09:11:01.299322+00:00",
    "mode": "nenhum",
    "p_profit": 0.0,
    "expected_profit": 0.0,

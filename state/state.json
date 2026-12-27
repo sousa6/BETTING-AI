@@ -1,7 +1,7 @@
 {
  "meta": {
   "last_report": "2026-12-26",
-  "last_evening": "2026-12-25"
+  "last_evening": "2026-12-26"
  },
  "team_names": {
   "P1": {
@@ -1149,14 +1149,15 @@
    "filler": false,
    "verdict": "caution",
    "kickoff": "2026-12-26T17:30:00+00:00",
-   "status": "pending",
-   "profit": 0.0,
+   "status": "lost",
+   "profit": -0.005,
    "high": false,
    "solution": true,
    "bookmaker": "Betclic FR",
    "issued_at": "2026-12-26T09:10:45.546019+00:00",
    "boosted_from": null,
-   "reference_probability": 0.6751
+   "reference_probability": 0.6751,
+   "score": "1-1"
   }
  ],
  "plans": [
@@ -1611,8 +1612,8 @@
       "odds": 1.43,
       "stake": 0.005,
       "listed": 0.0,
-      "status": "pending",
-      "profit": 0.0,
+      "status": "lost",
+      "profit": -0.005,
       "legs": [
        {
         "league": "E0",
@@ -1630,8 +1631,8 @@
       ]
      }
     ],
-    "status": "pending",
-    "profit": 0.0
+    "status": "settled",
+    "profit": -0.005
    }
   }
  ],

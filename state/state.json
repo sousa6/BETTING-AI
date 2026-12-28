@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-27",
+  "last_report": "2026-12-28",
   "last_evening": "2026-12-27"
  },
  "team_names": {
@@ -1187,6 +1187,34 @@
    "boosted_from": null,
    "reference_probability": 0.7053,
    "score": "1-1"
+  },
+  {
+   "date": "2026-12-28",
+   "league": "P1",
+   "home": "Maritimo",
+   "away": "Sp Braga",
+   "match": "CS Maritimo - Braga",
+   "event_home": "CS Maritimo",
+   "event_away": "Braga",
+   "league_name": "Liga Portugal",
+   "market": "1x2",
+   "selection": "2",
+   "selection_label": "Vitória Braga",
+   "odds": 1.59,
+   "stake": 0.005,
+   "probability": 0.6066,
+   "edge": -0.0356,
+   "filler": false,
+   "verdict": "confirm",
+   "kickoff": "2026-12-28T18:00:00+00:00",
+   "status": "pending",
+   "profit": 0.0,
+   "high": false,
+   "solution": true,
+   "bookmaker": "Betclic FR",
+   "issued_at": "2026-12-28T09:10:48.563468+00:00",
+   "boosted_from": null,
+   "reference_probability": 0.6066
   }
  ],
  "plans": [
@@ -1711,6 +1739,55 @@
     ],
     "status": "settled",
     "profit": -0.005
+   }
+  },
+  {
+   "date": "2026-12-28",
+   "issued_at": "2026-12-28T09:10:48.563468+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": {
+    "mode": "solucao",
+    "p_profit": 0.6066,
+    "expected_profit": -0.00018,
+    "staked": 0.005,
+    "worst": -0.005,
+    "best": 0.0029,
+    "bets": [
+     {
+      "kind": "simples",
+      "bookmaker": "Betclic FR",
+      "odds": 1.59,
+      "stake": 0.005,
+      "listed": 0.0,
+      "status": "pending",
+      "profit": 0.0,
+      "legs": [
+       {
+        "league": "P1",
+        "home": "Maritimo",
+        "away": "Sp Braga",
+        "market": "1x2",
+        "selection": "2",
+        "kickoff": "2026-12-28T18:00:00+00:00",
+        "label": "Vitória Braga",
+        "match": "CS Maritimo – Braga",
+        "odds": 1.59,
+        "probability": 0.6066,
+        "kind": "solution"
+       }
+      ]
+     }
+    ],
+    "status": "pending",
+    "profit": 0.0
    }
   }
  ],
@@ -3720,6 +3797,45 @@
     0.1083,
     0.1864,
     0.7053
+   ]
+  },
+  {
+   "date": "2026-12-28",
+   "league": "P1",
+   "home": "Maritimo",
+   "away": "Sp Braga",
+   "kickoff": "2026-12-28T18:00:00+00:00",
+   "lean": "away",
+   "reference": [
+    0.1674,
+    0.226,
+    0.6066
+   ]
+  },
+  {
+   "date": "2026-12-28",
+   "league": "P1",
+   "home": "Gil Vicente",
+   "away": "Arouca",
+   "kickoff": "2026-12-28T18:45:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.4869,
+    0.2841,
+    0.2289
+   ]
+  },
+  {
+   "date": "2026-12-28",
+   "league": "P1",
+   "home": "Porto",
+   "away": "Nacional",
+   "kickoff": "2026-12-28T20:45:00+00:00",
+   "lean": "home",
+   "reference": [
+    0.9018,
+    0.0679,
+    0.0304
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "meta": {
-  "last_report": "2026-12-29",
+  "last_report": "2026-12-30",
   "last_evening": "2026-12-29"
  },
  "team_names": {
@@ -1871,6 +1871,20 @@
     "status": "settled",
     "profit": -0.005
    }
+  },
+  {
+   "date": "2026-12-30",
+   "issued_at": "2026-12-30T09:11:02.255458+00:00",
+   "mode": "nenhum",
+   "p_profit": 0.0,
+   "expected_profit": 0.0,
+   "staked": 0.0,
+   "worst": 0.0,
+   "best": 0.0,
+   "bets": [],
+   "status": "settled",
+   "profit": 0.0,
+   "alternative": null
   }
  ],
  "readings": [
